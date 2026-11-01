@@ -33,7 +33,10 @@
 		api
 			.get<Parameters<typeof auth.setUser>[0]>('/api/v1/auth/me')
 			.then(auth.setUser)
-			.catch((e) => console.error('[account] failed to load current user', e));
+			.catch((e) => {
+				console.error('[account] failed to load current user', e);
+				auth.failUser();
+			});
 
 		try {
 			const fetchedRankings = await api.get<typeof rankings.list>('/api/v1/rankings');

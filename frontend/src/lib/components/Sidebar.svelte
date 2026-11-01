@@ -102,7 +102,13 @@
 
   let pendingDelete = $state<Ranking | null>(null);
 
-  let accountName = $derived(auth.user?.display_name?.trim() || "your account");
+  let accountName = $derived(
+    auth.user
+      ? auth.user.display_name?.trim() || "your account"
+      : auth.userFailed
+        ? "account unavailable"
+        : "loading…",
+  );
   // the avatar is only captured at sign-in, so initials are the normal case, not a fallback for errors
   let initials = $derived(
     accountName
@@ -272,11 +278,11 @@
         <div class="avatar" aria-hidden="true">
           {#if auth.user?.image_url && !avatarFailed}
             <img src={auth.user.image_url} alt="" onerror={() => (avatarFailed = true)} />
-          {:else}
+          {:else if auth.user}
             <span class="initials">{initials}</span>
           {/if}
         </div>
-        <span class="account-name" title={accountName}>{accountName}</span>
+        <span class="account-name" class:pending={!auth.user} title={accountName}>{accountName}</span>
         <button class="logout-btn" onclick={logout} title="Log out" aria-label="Log out">
           <IconLogout size={14} />
         </button>
@@ -612,6 +618,9 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .account-name.pending {
+    color: var(--text-muted);
   }
 
   .logout-btn {
