@@ -30,6 +30,7 @@ Rails.application.routes.draw do
           collection do
             get :next
             get :challenge
+            get :rerank
           end
         end
         resource :export, only: [:show] do

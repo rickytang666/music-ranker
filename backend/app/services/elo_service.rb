@@ -3,14 +3,15 @@ class EloService
   K_DECAY = 0.2
   MIN_K = 16.0
 
-  def self.call(winner_rs, loser_rs, confidence: 1.0)
-    new(winner_rs, loser_rs, confidence: confidence).call
+  def self.call(winner_rs, loser_rs, confidence: 1.0, rerank_song_id: nil)
+    new(winner_rs, loser_rs, confidence: confidence, rerank_song_id: rerank_song_id).call
   end
 
-  def initialize(winner_rs, loser_rs, confidence: 1.0)
+  def initialize(winner_rs, loser_rs, confidence: 1.0, rerank_song_id: nil)
     @winner_rs = winner_rs
     @loser_rs  = loser_rs
     @confidence = confidence
+    @rerank_song_id = rerank_song_id
   end
 
   # confidence is the score itself, so a win weaker than the ratings predict lowers the winner
@@ -24,9 +25,13 @@ class EloService
   private
 
   def apply(ranking_song, surprise)
+    # restarting at 0 lets a song whose rating is out of date move as fast as a new one
+    k_count = ranking_song.song_id == @rerank_song_id ? 0 : ranking_song.k_count
+
     ranking_song.update!(
-      elo_score:     ranking_song.elo_score + k_factor(ranking_song) * surprise,
-      matchup_count: ranking_song.matchup_count + 1
+      elo_score:     ranking_song.elo_score + k_factor(k_count) * surprise,
+      matchup_count: ranking_song.matchup_count + 1,
+      k_count:       k_count + 1
     )
   end
 
@@ -34,7 +39,7 @@ class EloService
     1.0 / (1.0 + 10.0**((rating_b - rating_a) / 400.0))
   end
 
-  def k_factor(ranking_song)
-    [ MIN_K, INITIAL_K / (1 + K_DECAY * ranking_song.matchup_count) ].max
+  def k_factor(k_count)
+    [ MIN_K, INITIAL_K / (1 + K_DECAY * k_count) ].max
   end
 end

@@ -19,6 +19,14 @@ module Api
         render json: pairs.map { |p| { song_a: song_json(p[:song_a]), song_b: song_json(p[:song_b]) } }
       end
 
+      def rerank
+        skip_ids = params[:skip_ids].to_s.split(",").map(&:to_i)
+        pair = RerankOpponentService.call(@ranking, params.require(:song_id).to_i, excluded_ids: skip_ids)
+        return render json: { error: "no opponents left" }, status: :unprocessable_entity unless pair
+
+        render json: { song_a: song_json(pair[:song_a]), song_b: song_json(pair[:song_b]) }
+      end
+
       def create
         winner = @ranking.songs.find(matchup_params[:winner_id])
         song_a = @ranking.songs.find(matchup_params[:song_a_id])
@@ -35,7 +43,7 @@ module Api
 
         winner_rs = @ranking.ranking_songs.find_by!(song: winner)
         loser_rs  = @ranking.ranking_songs.find_by!(song: loser)
-        EloService.call(winner_rs, loser_rs, confidence: matchup.confidence)
+        EloService.call(winner_rs, loser_rs, confidence: matchup.confidence, rerank_song_id: matchup_params[:rerank_song_id]&.to_i)
 
         render json: { matchup_id: matchup.id }, status: :created
       end
@@ -54,7 +62,7 @@ module Api
       end
 
       def matchup_params
-        params.require(:matchup).permit(:song_a_id, :song_b_id, :winner_id, :confidence)
+        params.require(:matchup).permit(:song_a_id, :song_b_id, :winner_id, :confidence, :rerank_song_id)
       end
 
       def song_json(song)

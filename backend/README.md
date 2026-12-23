@@ -57,6 +57,7 @@ POST   /api/v1/rankings/:id/songs
 DELETE /api/v1/rankings/:id/songs/:song_id
 
 GET    /api/v1/rankings/:id/matchups/next
+GET    /api/v1/rankings/:id/matchups/rerank
 POST   /api/v1/rankings/:id/matchups
 
 GET    /api/v1/rankings/:id/export

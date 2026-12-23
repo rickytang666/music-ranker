@@ -49,7 +49,7 @@ module Api
       end
 
       def reset
-        @ranking.ranking_songs.update_all(elo_score: RankingSong::DEFAULT_ELO, matchup_count: 0)
+        @ranking.ranking_songs.update_all(elo_score: RankingSong::DEFAULT_ELO, matchup_count: 0, k_count: 0)
         @ranking.matchups.delete_all
         head :no_content
       end

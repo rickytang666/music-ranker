@@ -4,7 +4,7 @@ RSpec.describe EloService do
   let(:ranking) { create(:ranking) }
 
   def ranked(elo, count)
-    create(:ranking_song, ranking: ranking, elo_score: elo, matchup_count: count)
+    create(:ranking_song, ranking: ranking, elo_score: elo, matchup_count: count, k_count: count)
   end
 
   def scores_after(winner, loser, confidence)
