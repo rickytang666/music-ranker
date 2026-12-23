@@ -1,148 +1,77 @@
-require 'rails_helper'
+require "rails_helper"
 
 RSpec.describe EloService do
   let(:ranking) { create(:ranking) }
-  let(:winner_rs) { create(:ranking_song, ranking: ranking, elo_score: 1600.0, matchup_count: 10) }
-  let(:loser_rs) { create(:ranking_song, ranking: ranking, elo_score: 1200.0, matchup_count: 10) }
 
-  # more balanced matchup for confidence testing
-  let(:balanced_winner_rs) { create(:ranking_song, ranking: ranking, elo_score: 1550.0, matchup_count: 10) }
-  let(:balanced_loser_rs) { create(:ranking_song, ranking: ranking, elo_score: 1500.0, matchup_count: 10) }
-
-  def call_service(confidence: 1.0)
-    EloService.call(winner_rs, loser_rs, confidence: confidence)
-    winner_rs.reload
-    loser_rs.reload
+  def ranked(elo, count)
+    create(:ranking_song, ranking: ranking, elo_score: elo, matchup_count: count)
   end
 
-  describe "confidence-based ELO adjustment" do
-    context "with 100% confidence (binary, 1.0)" do
-      it "produces ELO swings similar to original system" do
-        initial_winner_elo = winner_rs.elo_score
-        initial_loser_elo = loser_rs.elo_score
+  def scores_after(winner, loser, confidence)
+    described_class.call(winner, loser, confidence: confidence)
+    [ winner.reload.elo_score, loser.reload.elo_score ]
+  end
 
-        call_service(confidence: 1.0)
+  describe "score changes" do
+    it "leaves equal songs alone on a tie" do
+      expect(scores_after(ranked(1000, 0), ranked(1000, 0), 0.5)).to eq([ 1000.0, 1000.0 ])
+    end
 
-        expect(winner_rs.elo_score).to be > initial_winner_elo
-        expect(loser_rs.elo_score).to be < initial_loser_elo
-      end
+    it "pulls unequal songs together on a tie, whichever is sent as the winner" do
+      expect(scores_after(ranked(1400, 30), ranked(1000, 30), 0.5))
+        .to match([ be_within(0.05).of(1388.3), be_within(0.05).of(1011.7) ])
+      expect(scores_after(ranked(1000, 30), ranked(1400, 30), 0.5))
+        .to match([ be_within(0.05).of(1011.7), be_within(0.05).of(1388.3) ])
+    end
 
-      it "transfers equal ELO between winner and loser" do
-        call_service(confidence: 1.0)
+    it "moves two new songs by 100 on a full win" do
+      expect(scores_after(ranked(1000, 0), ranked(1000, 0), 1.0)).to eq([ 1100.0, 900.0 ])
+    end
 
-        winner_gain = winner_rs.elo_score - 1600.0
-        loser_loss = 1200.0 - loser_rs.elo_score
+    it "lowers a big favourite that only wins narrowly" do
+      winner, loser = scores_after(ranked(1400, 10), ranked(1000, 10), 0.6)
 
-        expect(winner_gain).to be_within(0.01).of(loser_loss)
+      expect(winner).to be < 1400
+      expect(loser).to be > 1000
+    end
+
+    it "never lowers the winner of a full win" do
+      winner, loser = scores_after(ranked(2000, 10), ranked(1000, 10), 1.0)
+
+      expect(winner).to be > 2000
+      expect(loser).to be < 1000
+    end
+
+    it "settles repeated 60-40 picks at a gap of about 70" do
+      winner = ranked(1000, 0)
+      loser = ranked(1000, 0)
+      100.times { described_class.call(winner, loser, confidence: 0.6) }
+
+      expect(winner.elo_score - loser.elo_score).to be_within(1).of(70.4)
+    end
+  end
+
+  describe "step size" do
+    { 0 => 100, 5 => 50, 10 => 33.33, 30 => 14.29, 1000 => 8 }.each do |count, change|
+      it "moves a song with #{count} matchups by #{change} on an even full win" do
+        winner, = scores_after(ranked(1000, count), ranked(1000, 0), 1.0)
+
+        expect(winner - 1000).to be_within(0.01).of(change)
       end
     end
 
-    context "with 90-10 confidence" do
-      it "produces larger swings than 50-50" do
-        swings_90_10 = []
-        3.times do
-          call_service(confidence: 0.90)
-          swings_90_10 << (winner_rs.elo_score - 1600.0).abs
-          winner_rs.update!(elo_score: 1600.0)
-        end
+    it "uses each song's own matchup count" do
+      winner, loser = scores_after(ranked(1000, 0), ranked(1000, 30), 1.0)
 
-        swings_50_50 = []
-        3.times do
-          call_service(confidence: 0.50)
-          swings_50_50 << (winner_rs.elo_score - 1600.0).abs
-          winner_rs.update!(elo_score: 1600.0)
-        end
-
-        expect(swings_90_10.sum).to be > swings_50_50.sum
-      end
+      expect(winner - 1000).to be > (1000 - loser)
     end
+  end
 
-    context "with 50-50 confidence (equal preference)" do
-      it "produces no ELO change" do
-        initial_winner_elo = winner_rs.elo_score
-        initial_loser_elo = loser_rs.elo_score
+  it "counts the matchup for both songs, ties included" do
+    winner = ranked(1000, 3)
+    loser = ranked(1000, 7)
+    scores_after(winner, loser, 0.5)
 
-        call_service(confidence: 0.50)
-
-        expect(winner_rs.elo_score).to eq(initial_winner_elo)
-        expect(loser_rs.elo_score).to eq(initial_loser_elo)
-      end
-    end
-
-    context "with variable confidence values" do
-      it "produces zero change at exactly 50% confidence" do
-        [0.5].each do |conf|
-          winner_rs.update!(elo_score: 1600.0)
-          loser_rs.update!(elo_score: 1200.0)
-
-          call_service(confidence: conf)
-
-          expect(winner_rs.elo_score).to eq(1600.0)
-          expect(loser_rs.elo_score).to eq(1200.0)
-        end
-      end
-
-      it "produces larger swings at higher confidence than lower confidence" do
-        # balanced matchup (1550 vs 1500, expected_score ~0.5) isolates confidence's effect on swing size
-        swings_09 = []
-        3.times do
-          balanced_winner_rs.update!(elo_score: 1550.0)
-          balanced_loser_rs.update!(elo_score: 1500.0)
-          EloService.call(balanced_winner_rs, balanced_loser_rs, confidence: 0.90)
-          balanced_winner_rs.reload
-          swings_09 << (balanced_winner_rs.elo_score - 1550.0).abs
-        end
-
-        swings_06 = []
-        3.times do
-          balanced_winner_rs.update!(elo_score: 1550.0)
-          balanced_loser_rs.update!(elo_score: 1500.0)
-          EloService.call(balanced_winner_rs, balanced_loser_rs, confidence: 0.60)
-          balanced_winner_rs.reload
-          swings_06 << (balanced_winner_rs.elo_score - 1550.0).abs
-        end
-
-        expect(swings_09.sum).to be > swings_06.sum
-      end
-    end
-
-    context "with provisional K (fewer than 10 matchups)" do
-      let(:new_player_rs) { create(:ranking_song, ranking: ranking, elo_score: 1600.0, matchup_count: 5) }
-
-      it "uses higher K value (64 vs 32) in base calculation" do
-        established_winner = winner_rs
-        established_loser = loser_rs
-
-        new_winner = create(:ranking_song, ranking: ranking, elo_score: 1600.0, matchup_count: 5)
-        new_loser = create(:ranking_song, ranking: ranking, elo_score: 1200.0, matchup_count: 5)
-
-        EloService.call(established_winner, established_loser, confidence: 1.0)
-        established_winner.reload
-        established_loser.reload
-        est_swing = (established_winner.elo_score - 1600.0).abs
-
-        established_winner.update!(elo_score: 1600.0)
-        established_loser.update!(elo_score: 1200.0)
-
-        EloService.call(new_winner, new_loser, confidence: 1.0)
-        new_winner.reload
-        new_loser.reload
-        new_swing = (new_winner.elo_score - 1600.0).abs
-
-        expect(new_swing).to be > est_swing
-      end
-    end
-
-    context "matchup_count increment" do
-      it "increments matchup_count for both songs" do
-        initial_winner_count = winner_rs.matchup_count
-        initial_loser_count = loser_rs.matchup_count
-
-        call_service
-
-        expect(winner_rs.matchup_count).to eq(initial_winner_count + 1)
-        expect(loser_rs.matchup_count).to eq(initial_loser_count + 1)
-      end
-    end
+    expect([ winner.matchup_count, loser.matchup_count ]).to eq([ 4, 8 ])
   end
 end

@@ -1,4 +1,8 @@
 class MatchupSelectorService
+  PROXIMITY_WIDTH = 50.0
+  TOP_BOOST = 1.5
+  TOP_SIZE_CAP = 10
+
   def self.call(ranking, excluded_pairs: [])
     new(ranking, excluded_pairs).call
   end
@@ -19,7 +23,10 @@ class MatchupSelectorService
       rs == song_a_rs || excluded_pair?(song_a_rs.song_id, rs.song_id)
     }
 
-    # fallback: relax excluded_pairs
+    # small lists run out of fresh pairs, but the one just shown or skipped should still not repeat
+    candidates = ranking_songs.reject { |rs|
+      rs == song_a_rs || [ song_a_rs.song_id, rs.song_id ].sort == @excluded_pairs.last
+    } if candidates.empty?
     candidates = ranking_songs.reject { |rs| rs == song_a_rs } if candidates.empty?
     return nil if candidates.empty?
 
@@ -30,7 +37,16 @@ class MatchupSelectorService
   private
 
   def weighted_sample(ranking_songs)
-    sample_by_weights(ranking_songs) { |rs| 1.0 / (rs.matchup_count + 1) }
+    top = top_songs(ranking_songs)
+    sample_by_weights(ranking_songs) do |rs|
+      (top.include?(rs) ? TOP_BOOST : 1.0) / (rs.matchup_count + 1)
+    end
+  end
+
+  # twice the size of the top people care about, so songs just outside it can still climb in
+  def top_songs(ranking_songs)
+    size = 2 * [ TOP_SIZE_CAP, ranking_songs.size / 3 ].min
+    ranking_songs.max_by(size, &:elo_score).to_set
   end
 
   def weighted_sample_opponent(candidates, song_a_rs, counts)
@@ -38,7 +54,7 @@ class MatchupSelectorService
       pair_key    = [ song_a_rs.song_id, rs.song_id ].sort
       pair_w      = 1.0 / (counts[pair_key] + 1)
       elo_diff    = (rs.elo_score - song_a_rs.elo_score).abs
-      proximity_w = Math.exp(-elo_diff / 200.0)
+      proximity_w = Math.exp(-elo_diff / PROXIMITY_WIDTH)
       pair_w * proximity_w
     end
   end

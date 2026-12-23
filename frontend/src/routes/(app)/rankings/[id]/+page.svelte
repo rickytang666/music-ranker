@@ -41,6 +41,8 @@
     "loading" | "ready" | "picking" | "empty" | "error"
   >("loading");
   let confidence = $state(0.5);
+  // a tie moves scores, so confirming a slider nobody touched must not save one
+  let sliderMoved = $state(false);
   let latestLoad = 0;
   let cardsAreaEl = $state<HTMLDivElement | null>(null);
   let rankedSongs = $state<RankedSong[]>([]);
@@ -118,12 +120,12 @@
     return `/api/v1/rankings/${rankingId}/matchups/next?skip_pairs=${shownPairs.join(";")}`;
   }
 
-  async function loadNext() {
+  async function loadNext(skipped = false) {
     // a slow response must not replace a newer pair, or one from a ranking opened since
     const load = ++latestLoad;
 
-    // only non-queue matchups go into the skip buffer
-    if (matchup && !fromQueue) {
+    // picked queue pairs stay out to save buffer space; skipped ones left no matchup to discourage a repeat
+    if (matchup && (skipped || !fromQueue)) {
       const pair = [matchup.song_a.id, matchup.song_b.id]
         .sort((a, b) => a - b)
         .join(",");
@@ -136,6 +138,7 @@
       matchup = queued;
       fromQueue = true;
       confidence = 0.5;
+      sliderMoved = false;
       matchupPhase = "ready";
       return;
     }
@@ -147,6 +150,7 @@
       if (load !== latestLoad) return;
       matchup = next;
       confidence = 0.5;
+      sliderMoved = false;
       matchupPhase = "ready";
     } catch (err: unknown) {
       if (load !== latestLoad) return;
@@ -212,6 +216,14 @@
     }
   }
 
+  function confirmSlider() {
+    if (sliderMoved) submitMatchup();
+  }
+
+  function skipMatchup() {
+    if (matchup && matchupPhase === "ready") loadNext(true);
+  }
+
   function positionToConfidence(clientX: number, rect: DOMRect): number {
     const raw = (clientX - rect.left) / rect.width;
     return Math.round(Math.max(0, Math.min(1, raw)) * 100) / 100;
@@ -225,6 +237,7 @@
       e.clientX,
       cardsAreaEl.getBoundingClientRect(),
     );
+    sliderMoved = true;
   }
 
   function updateConfidenceFromTouch(e: TouchEvent) {
@@ -233,6 +246,7 @@
       e.touches[0].clientX,
       cardsAreaEl.getBoundingClientRect(),
     );
+    sliderMoved = true;
   }
 
   async function onSongsAdded() {
@@ -300,7 +314,12 @@
     }
     if (e.key === "Enter") {
       e.preventDefault();
-      submitMatchup();
+      confirmSlider();
+    }
+    // no repeat: queued pairs load instantly, so a held key would skip them all
+    if (e.key.toLowerCase() === "s" && !e.repeat && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      skipMatchup();
     }
     if (e.key === "t" || e.key === "T") {
       e.preventDefault();
@@ -402,10 +421,11 @@
         <div class="hotkey">
           <kbd><IconArrowRight size={12} /></kbd><span>B wins</span>
         </div>
-        <div class="hotkey">
+        <div class="hotkey" class:locked={!sliderMoved}>
           <kbd><IconCornerDownLeft size={12} /></kbd><span>confirm</span>
         </div>
         <div class="hotkey"><kbd>T</kbd><span>tie</span></div>
+        <div class="hotkey"><kbd>S</kbd><span>skip</span></div>
       </div>
       <div class="mobile-btns">
         <div class="mobile-row">
@@ -431,7 +451,14 @@
             }}>B <IconArrowRight size={14} /></button
           >
         </div>
-        <button class="mob-confirm-btn" onclick={submitMatchup}>confirm</button>
+        <div class="mobile-row">
+          <button class="mob-btn" onclick={skipMatchup}>skip</button>
+          <button
+            class="mob-confirm-btn"
+            disabled={!sliderMoved}
+            onclick={confirmSlider}>confirm</button
+          >
+        </div>
       </div>
     </div>
   {/if}
@@ -806,8 +833,12 @@
     background: var(--surface-hover);
   }
 
+  .hotkey.locked {
+    opacity: 0.4;
+  }
+
   .mob-confirm-btn {
-    width: 100%;
+    flex: 2;
     padding: 11px 0;
     border: var(--border);
     border-radius: 6px;
@@ -816,6 +847,11 @@
     font-family: var(--font-ui);
     font-size: 12px;
     cursor: pointer;
+  }
+
+  .mob-confirm-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
   }
 
   .mob-confirm-btn:active {

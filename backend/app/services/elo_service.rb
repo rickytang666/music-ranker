@@ -1,7 +1,7 @@
 class EloService
-  BASE_K = 32
-  PROVISIONAL_K = 64
-  PROVISIONAL_THRESHOLD = 10
+  INITIAL_K = 200.0
+  K_DECAY = 0.2
+  MIN_K = 16.0
 
   def self.call(winner_rs, loser_rs, confidence: 1.0)
     new(winner_rs, loser_rs, confidence: confidence).call
@@ -13,34 +13,28 @@ class EloService
     @confidence = confidence
   end
 
+  # confidence is the score itself, so a win weaker than the ratings predict lowers the winner
   def call
-    e_winner = expected(@winner_rs.elo_score, @loser_rs.elo_score)
-    e_loser  = 1.0 - e_winner
-    adjusted_k_winner = adjusted_k(@winner_rs)
-    adjusted_k_loser = adjusted_k(@loser_rs)
+    surprise = @confidence - expected(@winner_rs.elo_score, @loser_rs.elo_score)
 
-    @winner_rs.update!(
-      elo_score:     @winner_rs.elo_score + adjusted_k_winner * (1.0 - e_winner),
-      matchup_count: @winner_rs.matchup_count + 1
-    )
-    @loser_rs.update!(
-      elo_score:     @loser_rs.elo_score - adjusted_k_loser * e_loser,
-      matchup_count: @loser_rs.matchup_count + 1
-    )
+    apply(@winner_rs, surprise)
+    apply(@loser_rs, -surprise)
   end
 
   private
+
+  def apply(ranking_song, surprise)
+    ranking_song.update!(
+      elo_score:     ranking_song.elo_score + k_factor(ranking_song) * surprise,
+      matchup_count: ranking_song.matchup_count + 1
+    )
+  end
 
   def expected(rating_a, rating_b)
     1.0 / (1.0 + 10.0**((rating_b - rating_a) / 400.0))
   end
 
-  def base_k(ranking_song)
-    ranking_song.matchup_count < PROVISIONAL_THRESHOLD ? PROVISIONAL_K : BASE_K
-  end
-
-  def adjusted_k(ranking_song)
-    base = base_k(ranking_song)
-    base * (@confidence - 0.5).abs * 2
+  def k_factor(ranking_song)
+    [ MIN_K, INITIAL_K / (1 + K_DECAY * ranking_song.matchup_count) ].max
   end
 end
