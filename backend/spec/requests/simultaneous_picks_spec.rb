@@ -1,0 +1,80 @@
+require "rails_helper"
+
+RSpec.describe "saving picks", type: :request do
+  let(:user) { create(:user) }
+  let(:headers) { { "Authorization" => "Bearer #{JsonWebToken.encode(user_id: user.id)}" } }
+  let(:ranking) { create(:ranking, user: user) }
+  let!(:songs) { Array.new(3) { create(:ranking_song, ranking: ranking, matchup_count: 5, k_count: 5) } }
+
+  def request(session, path, body = {})
+    session.post "/api/v1/rankings/#{ranking.id}/#{path}", params: body, headers: headers, as: :json
+    session.response.status
+  end
+
+  def pick(winner, loser, session: self)
+    ids = { winner_id: winner.song_id, song_a_id: winner.song_id, song_b_id: loser.song_id, confidence: 0.9 }
+    request(session, "matchups", { matchup: ids })
+  end
+
+  it "saves no matchup when a score update fails" do
+    allow(EloService).to receive(:call).and_raise("boom")
+
+    expect { pick(songs[0], songs[1]) }.to raise_error("boom")
+    expect(ranking.matchups.count).to eq(0)
+  end
+
+  describe "at the same moment" do
+    # transactional tests share one connection between threads, which hides races
+    self.use_transactional_tests = false
+
+    after { [ Matchup, RankingSong, Ranking, Song, User ].each(&:delete_all) }
+
+    # the pause sits after scores are read, so without the lock the requests always overlap
+    before do
+      headers
+      allow(EloService).to receive(:call).and_wrap_original do |original, *args, **kwargs|
+        sleep 0.3
+        original.call(*args, **kwargs)
+      end
+    end
+
+    def at_once(*actions)
+      actions.map { |action|
+        Thread.new { action.call(ActionDispatch::Integration::Session.new(Rails.application)) }
+      }.map(&:value)
+    end
+
+    def scores
+      songs.map { |rs| rs.reload.elo_score.round(6) }
+    end
+
+    it "counts both picks that share a song, as if played one after the other" do
+      statuses = at_once(
+        ->(s) { pick(songs[0], songs[1], session: s) },
+        ->(s) { pick(songs[0], songs[2], session: s) }
+      )
+      together = scores
+      counts = songs.map { |rs| [ rs.matchup_count, rs.k_count ] }
+
+      in_turn = [ [ 1, 2 ], [ 2, 1 ] ].map do |order|
+        songs.each { |rs| rs.update!(elo_score: 1000, matchup_count: 5, k_count: 5) }
+        order.each { |i| pick(songs[0], songs[i]) }
+        scores
+      end
+
+      expect(statuses).to eq([ 201, 201 ])
+      expect(counts).to eq([ [ 7, 7 ], [ 6, 6 ], [ 6, 6 ] ])
+      expect(in_turn).to include(together)
+    end
+
+    it "does not deadlock on the same pair with the winner swapped" do
+      statuses = at_once(
+        ->(s) { pick(songs[0], songs[1], session: s) },
+        ->(s) { pick(songs[1], songs[0], session: s) }
+      )
+
+      expect(statuses).to eq([ 201, 201 ])
+      expect(songs.first(2).map { |rs| rs.reload.k_count }).to eq([ 7, 7 ])
+    end
+  end
+end

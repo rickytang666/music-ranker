@@ -25,17 +25,21 @@ module Api
         song_b = @ranking.songs.find(matchup_params[:song_b_id])
         loser  = winner == song_a ? song_b : song_a
 
-        matchup = @ranking.matchups.create!(
-          song_a: song_a,
-          song_b: song_b,
-          winner: winner,
-          played_at: Time.current,
-          confidence: matchup_params[:confidence] || 1.0
-        )
+        # scores must be read inside the lock, or simultaneous picks each build on the same old score
+        matchup = @ranking.with_lock do
+          created = @ranking.matchups.create!(
+            song_a: song_a,
+            song_b: song_b,
+            winner: winner,
+            played_at: Time.current,
+            confidence: matchup_params[:confidence] || 1.0
+          )
 
-        winner_rs = @ranking.ranking_songs.find_by!(song: winner)
-        loser_rs  = @ranking.ranking_songs.find_by!(song: loser)
-        EloService.call(winner_rs, loser_rs, confidence: matchup.confidence, rerank_song_id: matchup_params[:rerank_song_id]&.to_i)
+          winner_rs = @ranking.ranking_songs.find_by!(song: winner)
+          loser_rs  = @ranking.ranking_songs.find_by!(song: loser)
+          EloService.call(winner_rs, loser_rs, confidence: created.confidence, rerank_song_id: matchup_params[:rerank_song_id]&.to_i)
+          created
+        end
 
         render json: { matchup_id: matchup.id }, status: :created
       end
