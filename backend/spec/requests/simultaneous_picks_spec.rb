@@ -27,7 +27,12 @@ RSpec.describe "saving picks", type: :request do
     # transactional tests share one connection between threads, which hides races
     self.use_transactional_tests = false
 
-    after { [ Matchup, RankingSong, Ranking, Song, User ].each(&:delete_all) }
+    after do
+      [ Matchup, RankingSong ].each { |model| model.where(ranking_id: ranking.id).delete_all }
+      Ranking.where(id: ranking.id).delete_all
+      Song.where(id: songs.map(&:song_id)).delete_all
+      User.where(id: user.id).delete_all
+    end
 
     # the pause sits after scores are read, so without the lock the requests always overlap
     before do
