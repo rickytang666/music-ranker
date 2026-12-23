@@ -13,7 +13,7 @@ class Matchup < ApplicationRecord
   private
 
   def purge_overflow
-    overflow = ranking.matchups.order(played_at: :asc)
+    overflow = ranking.matchups.order(played_at: :desc, id: :desc)
                       .offset(QUEUE_CAP)
                       .ids
     Matchup.where(id: overflow).delete_all if overflow.any?

@@ -32,7 +32,6 @@
   }
 
   const SKIP_BUFFER_SIZE = 9;
-  const TOUCH_DEBOUNCE_MS = 500;
 
   let rankingId = $derived(parseInt($page.params.id ?? "0"));
   let ranking = $derived(rankings.list.find((r) => r.id === rankingId));
@@ -42,8 +41,8 @@
     "loading" | "ready" | "picking" | "empty" | "error"
   >("loading");
   let confidence = $state(0.5);
+  let latestLoad = 0;
   let cardsAreaEl = $state<HTMLDivElement | null>(null);
-  let lastTouchTime = 0;
   let rankedSongs = $state<RankedSong[]>([]);
   let shownPairs = $state<string[]>([]);
   let fromQueue = $state(false);
@@ -120,6 +119,9 @@
   }
 
   async function loadNext() {
+    // a slow response must not replace a newer pair, or one from a ranking opened since
+    const load = ++latestLoad;
+
     // only non-queue matchups go into the skip buffer
     if (matchup && !fromQueue) {
       const pair = [matchup.song_a.id, matchup.song_b.id]
@@ -129,7 +131,7 @@
     }
 
     // serve from queue first — instant, no loading state
-    const queued = matchupStore.dequeue();
+    const queued = matchupStore.dequeue(rankingId);
     if (queued) {
       matchup = queued;
       fromQueue = true;
@@ -141,10 +143,13 @@
     fromQueue = false;
     matchupPhase = "loading";
     try {
-      matchup = await api.get<Matchup>(nextUrl());
+      const next = await api.get<Matchup>(nextUrl());
+      if (load !== latestLoad) return;
+      matchup = next;
       confidence = 0.5;
       matchupPhase = "ready";
     } catch (err: unknown) {
+      if (load !== latestLoad) return;
       matchupPhase =
         err instanceof ApiError && err.status === 422 ? "empty" : "error";
     }
@@ -153,13 +158,15 @@
   async function flag(songId: number, type: FlagType) {
     if (flaggingSong !== null) return;
     flaggingSong = songId;
+    // the user can open another ranking while this request is in flight
+    const flaggedIn = rankingId;
     try {
       const pairs = await api.get<
         Array<{ song_a: BaseSong; song_b: BaseSong }>
       >(
-        `/api/v1/rankings/${rankingId}/matchups/challenge?song_id=${songId}&flag_type=${type}`,
+        `/api/v1/rankings/${flaggedIn}/matchups/challenge?song_id=${songId}&flag_type=${type}`,
       );
-      matchupStore.enqueue(pairs, songId, type);
+      matchupStore.enqueue(flaggedIn, pairs, songId, type);
     } catch {
       // silently ignore
     } finally {
@@ -168,10 +175,12 @@
   }
 
   async function loadSongs() {
+    const loadingFor = rankingId;
     try {
-      rankedSongs = await api.get<RankedSong[]>(
-        `/api/v1/rankings/${rankingId}/songs`,
+      const songs = await api.get<RankedSong[]>(
+        `/api/v1/rankings/${loadingFor}/songs`,
       );
+      if (rankingId === loadingFor) rankedSongs = songs;
     } catch {
       // non-critical — list just stays stale
     }
@@ -180,12 +189,13 @@
   async function submitMatchup() {
     if (!matchup || matchupPhase !== "ready") return;
     matchupPhase = "picking";
+    const pickedIn = rankingId;
     try {
       const winnerId =
         confidence <= 0.5 ? matchup.song_a.id : matchup.song_b.id;
       const normalizedConfidence =
         confidence <= 0.5 ? 1 - confidence : confidence;
-      await api.post(`/api/v1/rankings/${rankingId}/matchups`, {
+      await api.post(`/api/v1/rankings/${pickedIn}/matchups`, {
         matchup: {
           winner_id: winnerId,
           song_a_id: matchup.song_a.id,
@@ -193,8 +203,11 @@
           confidence: normalizedConfidence,
         },
       });
+      // the opened ranking loads itself; loading again here would use up one of its queued pairs
+      if (rankingId !== pickedIn) return;
       await Promise.all([loadNext(), loadSongs()]);
     } catch {
+      if (rankingId !== pickedIn) return;
       matchupPhase = "error";
     }
   }
@@ -204,8 +217,9 @@
     return Math.round(Math.max(0, Math.min(1, raw)) * 100) / 100;
   }
 
-  function onMouseMove(e: MouseEvent) {
-    if (Date.now() - lastTouchTime < TOUCH_DEBOUNCE_MS) return;
+  function onPointerMove(e: PointerEvent) {
+    // mousemove would not do: browsers fake one on every tap, which moved the slider under the confirm button
+    if (e.pointerType !== "mouse") return;
     if (matchupPhase !== "ready" || !cardsAreaEl) return;
     confidence = positionToConfidence(
       e.clientX,
@@ -214,7 +228,6 @@
   }
 
   function updateConfidenceFromTouch(e: TouchEvent) {
-    lastTouchTime = Date.now();
     if (matchupPhase !== "ready" || !cardsAreaEl) return;
     confidence = positionToConfidence(
       e.touches[0].clientX,
@@ -237,14 +250,19 @@
   );
 
   async function resetRanking() {
+    const resetIn = rankingId;
+    await api.post(`/api/v1/rankings/${resetIn}/reset`, {});
+    if (rankingId !== resetIn) return;
     shownPairs = [];
-    await api.post(`/api/v1/rankings/${rankingId}/reset`, {});
     await Promise.all([loadNext(), loadSongs()]);
   }
 
   // errors propagate so the confirmation dialog can stay open and report them
   async function removeSong(songId: number) {
-    await api.delete(`/api/v1/rankings/${rankingId}/songs/${songId}`);
+    const removedFrom = rankingId;
+    await api.delete(`/api/v1/rankings/${removedFrom}/songs/${songId}`);
+    matchupStore.removeSong(removedFrom, songId);
+    if (rankingId !== removedFrom) return;
     rankedSongs = rankedSongs.filter((s) => s.id !== songId);
     loadNext();
   }
@@ -292,7 +310,7 @@
   }
 </script>
 
-<svelte:window onkeydown={onKeydown} onmousemove={onMouseMove} />
+<svelte:window onkeydown={onKeydown} onpointermove={onPointerMove} />
 
 <div class="mobile-tabs">
   <button
@@ -316,9 +334,9 @@
     <div class="matchup-header">
       <p class="label">which do you prefer?</p>
       <p class="ranking-name">{ranking.name}</p>
-      {#if matchupStore.queueLength() > 0}
+      {#if matchupStore.queueLength(rankingId) > 0}
         <p class="queue-badge">
-          {matchupStore.queueLength()} challenge{matchupStore.queueLength() ===
+          {matchupStore.queueLength(rankingId)} challenge{matchupStore.queueLength(rankingId) ===
           1
             ? ""
             : "s"} queued
@@ -360,15 +378,15 @@
           song={matchup.song_a}
           tilt={-1.2}
           disabled={false}
-          flag={matchupStore.getFlagType(matchup.song_a.id)}
-          onClearFlag={() => matchupStore.clearFlag(matchup!.song_a.id)}
+          flag={matchupStore.getFlagType(rankingId, matchup.song_a.id)}
+          onClearFlag={() => matchupStore.clearFlag(rankingId, matchup!.song_a.id)}
         />
         <SongCard
           song={matchup.song_b}
           tilt={1.2}
           disabled={false}
-          flag={matchupStore.getFlagType(matchup.song_b.id)}
-          onClearFlag={() => matchupStore.clearFlag(matchup!.song_b.id)}
+          flag={matchupStore.getFlagType(rankingId, matchup.song_b.id)}
+          onClearFlag={() => matchupStore.clearFlag(rankingId, matchup!.song_b.id)}
         />
       </div>
       <ConfidenceSlider {confidence} />
@@ -538,6 +556,7 @@
       </div>
     {/if}
     <RankedList
+      {rankingId}
       songs={rankedSongs}
       onRemove={(id) => (pendingRemoval = rankedSongs.find((s) => s.id === id) ?? null)}
       onFlag={flag}
