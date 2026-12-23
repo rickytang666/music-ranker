@@ -86,5 +86,22 @@ RSpec.describe "saving picks", type: :request do
       expect(scores).to eq([ 1000.0, 1000.0, 1000.0 ])
       expect(ranking.matchups.count).to eq(0)
     end
+
+    def delete_during_pick(path)
+      at_once(
+        ->(s) { pick(songs[0], songs[1], session: s) },
+        ->(s) { sleep 0.1; s.delete(path, headers: headers); s.response.status }
+      )
+    end
+
+    it "does not deadlock when the ranking is deleted" do
+      expect(delete_during_pick("/api/v1/rankings/#{ranking.id}")).to eq([ 201, 204 ])
+      expect(Ranking.exists?(ranking.id)).to be(false)
+    end
+
+    it "leaves no matchup behind when one of its songs is removed" do
+      expect(delete_during_pick("/api/v1/rankings/#{ranking.id}/songs/#{songs[1].song_id}")).to eq([ 201, 204 ])
+      expect(ranking.matchups.count).to eq(0)
+    end
   end
 end

@@ -44,7 +44,8 @@ module Api
       end
 
       def destroy
-        @ranking.destroy
+        # same lock as saving a pick; deleting in the opposite order to a pick deadlocks
+        @ranking.with_lock { @ranking.destroy }
         head :no_content
       end
 
