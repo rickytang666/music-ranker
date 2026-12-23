@@ -49,8 +49,11 @@ module Api
       end
 
       def reset
-        @ranking.ranking_songs.update_all(elo_score: RankingSong::DEFAULT_ELO, matchup_count: 0, k_count: 0)
-        @ranking.matchups.delete_all
+        # same lock as saving a pick, so one in progress can't write its old score back
+        @ranking.with_lock do
+          @ranking.ranking_songs.update_all(elo_score: RankingSong::DEFAULT_ELO, matchup_count: 0, k_count: 0)
+          @ranking.matchups.delete_all
+        end
         head :no_content
       end
 

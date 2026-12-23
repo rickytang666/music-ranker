@@ -76,5 +76,15 @@ RSpec.describe "saving picks", type: :request do
       expect(statuses).to eq([ 201, 201 ])
       expect(songs.first(2).map { |rs| rs.reload.k_count }).to eq([ 7, 7 ])
     end
+
+    it "does not let a pick in progress undo a reset" do
+      at_once(
+        ->(s) { pick(songs[0], songs[1], session: s) },
+        ->(s) { sleep 0.1; request(s, "reset") }
+      )
+
+      expect(scores).to eq([ 1000.0, 1000.0, 1000.0 ])
+      expect(ranking.matchups.count).to eq(0)
+    end
   end
 end
