@@ -32,7 +32,6 @@
   }
 
   const SKIP_BUFFER_SIZE = 9;
-  const TOUCH_DEBOUNCE_MS = 500;
 
   let rankingId = $derived(parseInt($page.params.id ?? "0"));
   let ranking = $derived(rankings.list.find((r) => r.id === rankingId));
@@ -43,7 +42,6 @@
   >("loading");
   let confidence = $state(0.5);
   let cardsAreaEl = $state<HTMLDivElement | null>(null);
-  let lastTouchTime = 0;
   let rankedSongs = $state<RankedSong[]>([]);
   let shownPairs = $state<string[]>([]);
   let fromQueue = $state(false);
@@ -204,8 +202,9 @@
     return Math.round(Math.max(0, Math.min(1, raw)) * 100) / 100;
   }
 
-  function onMouseMove(e: MouseEvent) {
-    if (Date.now() - lastTouchTime < TOUCH_DEBOUNCE_MS) return;
+  function onPointerMove(e: PointerEvent) {
+    // mousemove would not do: browsers fake one on every tap, which moved the slider under the confirm button
+    if (e.pointerType !== "mouse") return;
     if (matchupPhase !== "ready" || !cardsAreaEl) return;
     confidence = positionToConfidence(
       e.clientX,
@@ -214,7 +213,6 @@
   }
 
   function updateConfidenceFromTouch(e: TouchEvent) {
-    lastTouchTime = Date.now();
     if (matchupPhase !== "ready" || !cardsAreaEl) return;
     confidence = positionToConfidence(
       e.touches[0].clientX,
@@ -292,7 +290,7 @@
   }
 </script>
 
-<svelte:window onkeydown={onKeydown} onmousemove={onMouseMove} />
+<svelte:window onkeydown={onKeydown} onpointermove={onPointerMove} />
 
 <div class="mobile-tabs">
   <button
