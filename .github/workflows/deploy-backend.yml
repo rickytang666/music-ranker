@@ -48,7 +48,7 @@ jobs:
         run: bin/rails db:create db:migrate
 
       - name: run specs
-        run: bundle exec rspec spec/services/ --format documentation
+        run: bundle exec rspec --format documentation
 
   deploy:
     needs: test
