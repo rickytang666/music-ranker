@@ -296,6 +296,13 @@
       pendingRemoval !== null,
   );
 
+  function pickByKey(e: KeyboardEvent, value: number) {
+    // a held key repeats, and would save a pick for every pair that loads
+    if (e.repeat) return;
+    confidence = value;
+    submitMatchup();
+  }
+
   // :focus-visible cannot tell tab from click here, since any key press turns it on
   let tabbedToFocus = false;
 
@@ -312,13 +319,11 @@
     if (!matchup || matchupPhase !== "ready") return;
     if (e.key === "ArrowLeft") {
       e.preventDefault();
-      confidence = 0;
-      submitMatchup();
+      pickByKey(e, 0);
     }
     if (e.key === "ArrowRight") {
       e.preventDefault();
-      confidence = 1;
-      submitMatchup();
+      pickByKey(e, 1);
     }
     if (e.key === "Enter") {
       if (tabbedToFocus && document.activeElement?.matches("button, a")) return;
@@ -332,8 +337,7 @@
     }
     if (e.key === "t" || e.key === "T") {
       e.preventDefault();
-      confidence = 0.5;
-      submitMatchup();
+      pickByKey(e, 0.5);
     }
   }
 </script>
