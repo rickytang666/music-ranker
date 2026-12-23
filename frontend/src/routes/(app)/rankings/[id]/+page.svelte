@@ -120,12 +120,12 @@
     return `/api/v1/rankings/${rankingId}/matchups/next?skip_pairs=${shownPairs.join(";")}`;
   }
 
-  async function loadNext() {
+  async function loadNext(skipped = false) {
     // a slow response must not replace a newer pair, or one from a ranking opened since
     const load = ++latestLoad;
 
-    // only non-queue matchups go into the skip buffer
-    if (matchup && !fromQueue) {
+    // picked queue pairs stay out to save buffer space; skipped ones left no matchup to discourage a repeat
+    if (matchup && (skipped || !fromQueue)) {
       const pair = [matchup.song_a.id, matchup.song_b.id]
         .sort((a, b) => a - b)
         .join(",");
@@ -220,6 +220,10 @@
     if (sliderMoved) submitMatchup();
   }
 
+  function skipMatchup() {
+    if (matchup && matchupPhase === "ready") loadNext(true);
+  }
+
   function positionToConfidence(clientX: number, rect: DOMRect): number {
     const raw = (clientX - rect.left) / rect.width;
     return Math.round(Math.max(0, Math.min(1, raw)) * 100) / 100;
@@ -311,6 +315,11 @@
     if (e.key === "Enter") {
       e.preventDefault();
       confirmSlider();
+    }
+    // no repeat: queued pairs load instantly, so a held key would skip them all
+    if (e.key.toLowerCase() === "s" && !e.repeat && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      skipMatchup();
     }
     if (e.key === "t" || e.key === "T") {
       e.preventDefault();
@@ -416,6 +425,7 @@
           <kbd><IconCornerDownLeft size={12} /></kbd><span>confirm</span>
         </div>
         <div class="hotkey"><kbd>T</kbd><span>tie</span></div>
+        <div class="hotkey"><kbd>S</kbd><span>skip</span></div>
       </div>
       <div class="mobile-btns">
         <div class="mobile-row">
@@ -442,6 +452,7 @@
           >
         </div>
         <div class="mobile-row">
+          <button class="mob-btn" onclick={skipMatchup}>skip</button>
           <button
             class="mob-confirm-btn"
             disabled={!sliderMoved}
