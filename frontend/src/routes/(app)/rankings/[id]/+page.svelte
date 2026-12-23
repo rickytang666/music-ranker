@@ -12,7 +12,7 @@
     IconArrowRight,
     IconCornerDownLeft,
   } from "@tabler/icons-svelte";
-  import { api, ApiError } from "$lib/api";
+  import { api, ApiError, describeError } from "$lib/api";
   import { rankings } from "$lib/stores/rankings.svelte";
   import { rerankStore, RERANK_PICKS } from "$lib/stores/signals.svelte";
   import type { BaseSong, RankedSong } from "$lib/types";
@@ -43,6 +43,8 @@
   let confidence = $state(0.5);
   // a tie moves scores, so confirming a slider nobody touched must not save one
   let sliderMoved = $state(false);
+  // the pick on screen did not save, so retry sends it again instead of loading a new pair
+  let saveFailed = $state(false);
   let latestLoad = 0;
   let cardsAreaEl = $state<HTMLDivElement | null>(null);
   let rankedSongs = $state<RankedSong[]>([]);
@@ -142,6 +144,7 @@
   async function loadNext(skipped = false) {
     // a slow response must not replace a newer pair, or one from a ranking opened since
     const load = ++latestLoad;
+    saveFailed = false;
 
     // picked re-rank pairs stay out to save buffer space; skipped ones left no matchup to discourage a repeat
     if (matchup && (skipped || rerankSongId === null)) {
@@ -180,7 +183,8 @@
   }
 
   async function submitMatchup() {
-    if (!matchup || matchupPhase !== "ready") return;
+    if (!matchup || (matchupPhase !== "ready" && !saveFailed)) return;
+    saveFailed = false;
     matchupPhase = "picking";
     const pickedIn = rankingId;
     const rerank = rerankStore.find(pickedIn, rerankSongId);
@@ -205,9 +209,11 @@
         rerankStore.recordPick(pickedIn, rerank.song.id, opponentId);
       if (rankingId !== pickedIn) return;
       await Promise.all([loadNext(), loadSongs()]);
-    } catch {
+    } catch (err: unknown) {
       if (rankingId !== pickedIn) return;
       matchupPhase = "error";
+      // a song removed in another tab fails every time, so retry moves on to a new pair
+      saveFailed = describeError(err).retryable;
     }
   }
 
@@ -394,12 +400,13 @@
       </div>
     {:else if matchupPhase === "error"}
       <div class="state-msg">
-        <p class="state-title">something went wrong</p>
+        <p class="state-title">{saveFailed ? "your pick didn't save" : "something went wrong"}</p>
         <button
           class="retry-btn"
           onclick={(e) => {
             e.stopPropagation();
-            loadNext();
+            if (saveFailed) submitMatchup();
+            else loadNext();
           }}>retry</button
         >
       </div>
