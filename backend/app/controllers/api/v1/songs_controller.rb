@@ -23,8 +23,10 @@ module Api
       end
 
       def destroy
-        ranking_song = @ranking.ranking_songs.find_by!(song_id: params[:id])
-        ranking_song.destroy
+        # same lock as saving a pick, or one in progress could leave a matchup for the removed song
+        @ranking.with_lock do
+          @ranking.ranking_songs.find_by!(song_id: params[:id]).destroy
+        end
         head :no_content
       end
 
