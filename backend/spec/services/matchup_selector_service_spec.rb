@@ -56,6 +56,17 @@ RSpec.describe MatchupSelectorService do
       excluded = songs[1..].map { |rs| [ songs[0].song_id, rs.song_id ] }
       expect(call(excluded_pairs: excluded)).not_to be_nil
     end
+
+    it "does not repeat the latest pair when every pair is excluded" do
+      ids = add_songs(ranking, count: 3).map(&:song_id)
+      latest = ids.last(2)
+      excluded = ids.combination(2).to_a - [ latest ] + [ latest ]
+
+      30.times do
+        result = call(excluded_pairs: excluded)
+        expect([ result[:song_a].id, result[:song_b].id ]).not_to match_array(latest)
+      end
+    end
   end
 
   context "weighting" do

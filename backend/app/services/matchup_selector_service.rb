@@ -23,7 +23,10 @@ class MatchupSelectorService
       rs == song_a_rs || excluded_pair?(song_a_rs.song_id, rs.song_id)
     }
 
-    # fallback: relax excluded_pairs
+    # small lists run out of fresh pairs, but the one just shown or skipped should still not repeat
+    candidates = ranking_songs.reject { |rs|
+      rs == song_a_rs || [ song_a_rs.song_id, rs.song_id ].sort == @excluded_pairs.last
+    } if candidates.empty?
     candidates = ranking_songs.reject { |rs| rs == song_a_rs } if candidates.empty?
     return nil if candidates.empty?
 
