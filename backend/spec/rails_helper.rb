@@ -4,6 +4,9 @@ ENV['RAILS_ENV'] ||= 'test'
 require_relative '../config/environment'
 # Prevent database truncation if the environment is production
 abort("The Rails environment is running in production mode!") if Rails.env.production?
+# rake loads DATABASE_URL from .env, which would point the specs at the hosted database
+test_database = ActiveRecord::Base.connection_db_config.database
+abort("specs only run on backend_test, not #{test_database}") unless test_database == "backend_test"
 # Uncomment the line below in case you have `--require rails_helper` in the `.rspec` file
 # that will avoid rails generators crashing because migrations haven't been run yet
 # return unless Rails.env.test?
