@@ -103,7 +103,8 @@
 		opacity: 0;
 		transition: opacity 0.15s;
 	}
-	.row:hover .actions { opacity: 1; }
+	.row:hover .actions,
+	.row:focus-within .actions { opacity: 1; }
 
 	/* always visible on touch devices */
 	@media (hover: none) {

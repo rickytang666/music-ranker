@@ -290,7 +290,11 @@
       pendingRemoval !== null,
   );
 
+  // :focus-visible cannot tell tab from click here, since any key press turns it on
+  let tabbedToFocus = false;
+
   function onKeydown(e: KeyboardEvent) {
+    if (e.key === "Tab") tabbedToFocus = true;
     if (overlayOpen) return;
     if ((e.metaKey || e.ctrlKey) && e.key === "k") {
       e.preventDefault();
@@ -311,6 +315,7 @@
       submitMatchup();
     }
     if (e.key === "Enter") {
+      if (tabbedToFocus && document.activeElement?.matches("button, a")) return;
       e.preventDefault();
       confirmSlider();
     }
@@ -327,7 +332,11 @@
   }
 </script>
 
-<svelte:window onkeydown={onKeydown} onpointermove={onPointerMove} />
+<svelte:window
+  onkeydown={onKeydown}
+  onpointermove={onPointerMove}
+  onpointerdown={() => (tabbedToFocus = false)}
+/>
 
 <div class="mobile-tabs">
   <button
