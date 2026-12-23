@@ -29,7 +29,6 @@ Rails.application.routes.draw do
         resources :matchups, only: [:create] do
           collection do
             get :next
-            get :challenge
             get :rerank
           end
         end

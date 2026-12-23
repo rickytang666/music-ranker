@@ -11,14 +11,6 @@ module Api
         render json: { song_a: song_json(result[:song_a]), song_b: song_json(result[:song_b]) }
       end
 
-      def challenge
-        song_id   = params.require(:song_id).to_i
-        flag_type = params.require(:flag_type)
-
-        pairs = ChallengePackService.call(@ranking, song_id, flag_type)
-        render json: pairs.map { |p| { song_a: song_json(p[:song_a]), song_b: song_json(p[:song_b]) } }
-      end
-
       def rerank
         skip_ids = params[:skip_ids].to_s.split(",").map(&:to_i)
         pair = RerankOpponentService.call(@ranking, params.require(:song_id).to_i, excluded_ids: skip_ids)
