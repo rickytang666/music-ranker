@@ -14,17 +14,12 @@
     if (creating) nameInput?.focus();
   });
 
-  // EloService leaves a song provisional under 10 matchups, and each matchup covers two songs
-  const MATCHUPS_PER_SONG_TO_SETTLE = 5;
-
   // counts can be absent for one render: the cached list in localStorage predates
   // the api exposing them
-  function percentRanked(ranking: Ranking): number {
+  function matchupsPerSong(ranking: Ranking): string {
     const songs = ranking.song_count ?? 0;
-    const matchups = ranking.matchup_count ?? 0;
-    const target = songs * MATCHUPS_PER_SONG_TO_SETTLE;
-    if (target === 0) return 0;
-    return Math.min(100, Math.round((matchups / target) * 100));
+    // each matchup counts for both of its songs
+    return (songs === 0 ? 0 : (2 * (ranking.matchup_count ?? 0)) / songs).toFixed(1);
   }
 
   async function createRanking() {
@@ -75,14 +70,12 @@
             <span class="card-meta">
               {ranking.song_count}
               {ranking.song_count === 1 ? "song" : "songs"}
-              &middot;
+            </span>
+            <span class="card-meta">
               {ranking.matchup_count}
               {ranking.matchup_count === 1 ? "matchup" : "matchups"}
             </span>
-            <span class="bar" aria-hidden="true">
-              <span class="fill" style="width: {percentRanked(ranking)}%"></span>
-            </span>
-            <span class="card-progress">{percentRanked(ranking)}% ranked</span>
+            <span class="card-meta">{matchupsPerSong(ranking)} matchups per song</span>
           </a>
         {/each}
       </div>
@@ -178,24 +171,10 @@
     line-height: 1.25;
     word-break: break-word;
   }
-  .card-meta,
-  .card-progress {
+  .card-meta {
     font-family: var(--font-ui);
     font-size: 11px;
     color: var(--text-muted);
-  }
-  .bar {
-    display: block;
-    height: 4px;
-    margin-top: 4px;
-    border-radius: 2px;
-    background: var(--surface-active);
-    overflow: hidden;
-  }
-  .fill {
-    display: block;
-    height: 100%;
-    background: var(--ink);
   }
 
   .blank {

@@ -15,8 +15,13 @@
     artist_name: string;
     album_art_url: string | null;
     song_count: number;
-    avg_rank: number;
-    mean_elo: number;
+    // null until one of its songs has been compared
+    avg_rank: number | null;
+    mean_elo: number | null;
+  }
+
+  function mean(values: number[]): number | null {
+    return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
   }
 
   let albums = $derived.by(() => {
@@ -31,21 +36,22 @@
 
     const rows: AlbumRow[] = [];
     for (const [key, entries] of map) {
-      const ranks = entries.map((e) => e.rank);
-      const elos = entries.map((e) => e.song.elo_score);
-      const mean_elo = elos.reduce((a, b) => a + b, 0) / elos.length;
+      // songs never compared still have the starting score, which says nothing about the album
+      const compared = entries.filter((e) => e.song.matchup_count > 0);
       rows.push({
         key,
         album_name: albumLabel(entries[0].song),
         artist_name: entries[0].song.artist_name,
         album_art_url: entries[0].song.album_art_url,
         song_count: entries.length,
-        avg_rank: ranks.reduce((a, b) => a + b, 0) / ranks.length,
-        mean_elo: mean_elo,
+        avg_rank: mean(compared.map((e) => e.rank)),
+        mean_elo: mean(compared.map((e) => e.song.elo_score)),
       });
     }
 
-    return rows.sort((a, b) => b.mean_elo - a.mean_elo);
+    return rows.sort(
+      (a, b) => (b.mean_elo ?? Number.MIN_SAFE_INTEGER) - (a.mean_elo ?? Number.MIN_SAFE_INTEGER),
+    );
   });
 </script>
 
@@ -60,9 +66,14 @@
   </div>
 
   <div class="stats">
-    <span class="avg-rank">#{album.avg_rank.toFixed(1)}</span>
-    <span class="stat-label">avg rank</span>
-    <span class="song-count">{Math.round(album.mean_elo)} elo · {album.song_count} songs</span>
+    {#if album.avg_rank !== null && album.mean_elo !== null}
+      <span class="avg-rank">#{album.avg_rank.toFixed(1)}</span>
+      <span class="stat-label">avg rank</span>
+      <span class="song-count">{Math.round(album.mean_elo)} elo</span>
+    {:else}
+      <span class="stat-label">not compared yet</span>
+    {/if}
+    <span class="song-count">{album.song_count} {album.song_count === 1 ? "song" : "songs"}</span>
   </div>
 
   {#if onSelect}
