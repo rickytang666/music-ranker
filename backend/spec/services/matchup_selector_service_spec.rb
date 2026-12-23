@@ -57,4 +57,40 @@ RSpec.describe MatchupSelectorService do
       expect(call(excluded_pairs: excluded)).not_to be_nil
     end
   end
+
+  context "weighting" do
+    around do |example|
+      previous = srand(1)
+      example.run
+      srand(previous)
+    end
+
+    it "strongly prefers opponents with close scores" do
+      base, near, far = [ 1000, 1050, 1200 ].map { |elo| create(:ranking_song, ranking: ranking, elo_score: elo) }
+      opponents = Array.new(1500) { call }.select { |r| r[:song_a].id == base.song_id }.map { |r| r[:song_b].id }
+
+      expect(opponents.count(near.song_id)).to be > 8 * opponents.count(far.song_id)
+    end
+
+    it "picks top songs first 1.5 times as often" do
+      top_ids = add_songs(ranking, count: 30).last(20).map(&:song_id)
+      from_top = Array.new(2000) { call }.count { |r| top_ids.include?(r[:song_a].id) }
+
+      # 20 boosted songs against 10 unboosted: 30 / 40
+      expect(from_top / 2000.0).to be_within(0.03).of(0.75)
+    end
+
+    [ 3, 5, 10, 30, 100, 300 ].each do |size|
+      it "gives every song matchups in a list of #{size}" do
+        add_songs(ranking, count: size, elo_start: 700, elo_step: 600.0 / size)
+        (size * 3).times do
+          pair = call
+          ranking.ranking_songs.where(song_id: [ pair[:song_a].id, pair[:song_b].id ])
+                 .update_all("matchup_count = matchup_count + 1")
+        end
+
+        expect(ranking.ranking_songs.minimum(:matchup_count)).to be >= 1
+      end
+    end
+  end
 end
