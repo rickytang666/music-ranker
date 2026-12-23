@@ -6,12 +6,14 @@
 	import { albumKey } from '$lib/albums';
 
 	let {
+		rankingId,
 		songs,
 		onRemove,
 		onFlag,
 		flaggingSong,
 		albumFilter = null
 	}: {
+		rankingId: number;
 		songs: RankedSong[];
 		onRemove?: (id: number) => void;
 		onFlag?: (songId: number, type: FlagType) => void;
@@ -27,7 +29,7 @@
 	);
 
 	function handleFlag(songId: number, type: FlagType) {
-		if (matchupStore.isFlagged(songId) || flaggingSong === songId) return;
+		if (matchupStore.isFlagged(rankingId, songId) || flaggingSong === songId) return;
 		onFlag?.(songId, type);
 	}
 </script>
@@ -59,7 +61,7 @@
 				{:else}
 					<button
 						class="action-btn underrated-btn"
-						class:active={matchupStore.getFlagType(song.id) === 'underrated'}
+						class:active={matchupStore.getFlagType(rankingId, song.id) === 'underrated'}
 						onclick={() => handleFlag(song.id, 'underrated')}
 						title="Underrated"
 					>
@@ -67,7 +69,7 @@
 					</button>
 					<button
 						class="action-btn overrated-btn"
-						class:active={matchupStore.getFlagType(song.id) === 'overrated'}
+						class:active={matchupStore.getFlagType(rankingId, song.id) === 'overrated'}
 						onclick={() => handleFlag(song.id, 'overrated')}
 						title="Overrated"
 					>
@@ -75,7 +77,7 @@
 					</button>
 					<button
 						class="action-btn unsure-btn"
-						class:active={matchupStore.getFlagType(song.id) === 'unsure'}
+						class:active={matchupStore.getFlagType(rankingId, song.id) === 'unsure'}
 						onclick={() => handleFlag(song.id, 'unsure')}
 						title="Unsure"
 					>
@@ -83,7 +85,13 @@
 					</button>
 				{/if}
 				{#if onRemove}
-					<button class="action-btn remove" onclick={() => onRemove!(song.id)} title="Remove">
+					<!-- a flag response landing after a removal would queue the removed song again -->
+					<button
+						class="action-btn remove"
+						disabled={typeof flaggingSong === 'number'}
+						onclick={() => onRemove!(song.id)}
+						title="Remove"
+					>
 						<IconX size={13} />
 					</button>
 				{/if}

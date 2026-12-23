@@ -127,7 +127,7 @@
     }
 
     // serve from queue first — instant, no loading state
-    const queued = matchupStore.dequeue();
+    const queued = matchupStore.dequeue(rankingId);
     if (queued) {
       matchup = queued;
       fromQueue = true;
@@ -151,13 +151,15 @@
   async function flag(songId: number, type: FlagType) {
     if (flaggingSong !== null) return;
     flaggingSong = songId;
+    // the user can open another ranking while this request is in flight
+    const flaggedIn = rankingId;
     try {
       const pairs = await api.get<
         Array<{ song_a: BaseSong; song_b: BaseSong }>
       >(
-        `/api/v1/rankings/${rankingId}/matchups/challenge?song_id=${songId}&flag_type=${type}`,
+        `/api/v1/rankings/${flaggedIn}/matchups/challenge?song_id=${songId}&flag_type=${type}`,
       );
-      matchupStore.enqueue(pairs, songId, type);
+      matchupStore.enqueue(flaggedIn, pairs, songId, type);
     } catch {
       // silently ignore
     } finally {
@@ -242,7 +244,10 @@
 
   // errors propagate so the confirmation dialog can stay open and report them
   async function removeSong(songId: number) {
-    await api.delete(`/api/v1/rankings/${rankingId}/songs/${songId}`);
+    const removedFrom = rankingId;
+    await api.delete(`/api/v1/rankings/${removedFrom}/songs/${songId}`);
+    matchupStore.removeSong(removedFrom, songId);
+    if (rankingId !== removedFrom) return;
     rankedSongs = rankedSongs.filter((s) => s.id !== songId);
     loadNext();
   }
@@ -314,9 +319,9 @@
     <div class="matchup-header">
       <p class="label">which do you prefer?</p>
       <p class="ranking-name">{ranking.name}</p>
-      {#if matchupStore.queueLength() > 0}
+      {#if matchupStore.queueLength(rankingId) > 0}
         <p class="queue-badge">
-          {matchupStore.queueLength()} challenge{matchupStore.queueLength() ===
+          {matchupStore.queueLength(rankingId)} challenge{matchupStore.queueLength(rankingId) ===
           1
             ? ""
             : "s"} queued
@@ -358,15 +363,15 @@
           song={matchup.song_a}
           tilt={-1.2}
           disabled={false}
-          flag={matchupStore.getFlagType(matchup.song_a.id)}
-          onClearFlag={() => matchupStore.clearFlag(matchup!.song_a.id)}
+          flag={matchupStore.getFlagType(rankingId, matchup.song_a.id)}
+          onClearFlag={() => matchupStore.clearFlag(rankingId, matchup!.song_a.id)}
         />
         <SongCard
           song={matchup.song_b}
           tilt={1.2}
           disabled={false}
-          flag={matchupStore.getFlagType(matchup.song_b.id)}
-          onClearFlag={() => matchupStore.clearFlag(matchup!.song_b.id)}
+          flag={matchupStore.getFlagType(rankingId, matchup.song_b.id)}
+          onClearFlag={() => matchupStore.clearFlag(rankingId, matchup!.song_b.id)}
         />
       </div>
       <ConfidenceSlider {confidence} />
@@ -536,6 +541,7 @@
       </div>
     {/if}
     <RankedList
+      {rankingId}
       songs={rankedSongs}
       onRemove={(id) => (pendingRemoval = rankedSongs.find((s) => s.id === id) ?? null)}
       onFlag={flag}
