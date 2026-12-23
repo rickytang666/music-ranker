@@ -12,7 +12,7 @@ built with spotify — search and import artists, albums, or tracks into any ran
 
 - **head-to-head matchups**: pick between two songs, or slide to say how much you prefer one; elo scores move toward that split
 - **smart selection**: prefers fresh pairs and nearby elo scores, with slightly more matchups for your top songs
-- **flagging** — mark songs as underrated, overrated, or unsure; instantly queues up 5 targeted challenges
+- **re-ranking**: when your taste changes, re-rank a song with 5 matchups that move it quickly to its new spot
 - **album rankings** — view albums sorted by mean elo, with average rank per album
 - **spotify import** — search or browse artists to add albums and tracks
 - **export** — share your ranking as a ranked list

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { IconTrendingDown, IconTrendingUp, IconQuestionMark, IconX, IconLoader2 } from '@tabler/icons-svelte';
-	import { matchupStore, type FlagType } from '$lib/stores/signals.svelte';
+	import { IconArrowsSort, IconX } from '@tabler/icons-svelte';
+	import { rerankStore } from '$lib/stores/signals.svelte';
 	import type { RankedSong } from '$lib/types';
 	import AlbumArt from './AlbumArt.svelte';
 	import { albumKey } from '$lib/albums';
@@ -9,15 +9,11 @@
 		rankingId,
 		songs,
 		onRemove,
-		onFlag,
-		flaggingSong,
 		albumFilter = null
 	}: {
 		rankingId: number;
 		songs: RankedSong[];
 		onRemove?: (id: number) => void;
-		onFlag?: (songId: number, type: FlagType) => void;
-		flaggingSong?: number | null;
 		albumFilter?: string | null;
 	} = $props();
 
@@ -28,9 +24,13 @@
 			.filter(({ song }) => albumFilter === null || albumKey(song) === albumFilter)
 	);
 
-	function handleFlag(songId: number, type: FlagType) {
-		if (matchupStore.isFlagged(rankingId, songId) || flaggingSong === songId) return;
-		onFlag?.(songId, type);
+	function isReranking(songId: number) {
+		return rerankStore.find(rankingId, songId) !== undefined;
+	}
+
+	function toggleRerank(song: RankedSong) {
+		if (isReranking(song.id)) rerankStore.cancel(rankingId, song.id);
+		else rerankStore.start(rankingId, song);
 	}
 </script>
 
@@ -56,42 +56,18 @@
 			</div>
 
 			<div class="actions">
-				{#if flaggingSong === song.id}
-					<span class="flag-loading"><IconLoader2 size={13} class="spin-sm" /></span>
-				{:else}
-					<button
-						class="action-btn underrated-btn"
-						class:active={matchupStore.getFlagType(rankingId, song.id) === 'underrated'}
-						onclick={() => handleFlag(song.id, 'underrated')}
-						title="Underrated"
-					>
-						<IconTrendingUp size={13} />
-					</button>
-					<button
-						class="action-btn overrated-btn"
-						class:active={matchupStore.getFlagType(rankingId, song.id) === 'overrated'}
-						onclick={() => handleFlag(song.id, 'overrated')}
-						title="Overrated"
-					>
-						<IconTrendingDown size={13} />
-					</button>
-					<button
-						class="action-btn unsure-btn"
-						class:active={matchupStore.getFlagType(rankingId, song.id) === 'unsure'}
-						onclick={() => handleFlag(song.id, 'unsure')}
-						title="Unsure"
-					>
-						<IconQuestionMark size={13} />
-					</button>
-				{/if}
+				<button
+					class="action-btn rerank-btn"
+					class:active={isReranking(song.id)}
+					aria-label={`Re-rank ${song.title}`}
+					aria-pressed={isReranking(song.id)}
+					onclick={() => toggleRerank(song)}
+					title={isReranking(song.id) ? 'Cancel re-rank' : 'Re-rank this: for when your taste has changed'}
+				>
+					<IconArrowsSort size={13} />
+				</button>
 				{#if onRemove}
-					<!-- a flag response landing after a removal would queue the removed song again -->
-					<button
-						class="action-btn remove"
-						disabled={typeof flaggingSong === 'number'}
-						onclick={() => onRemove!(song.id)}
-						title="Remove"
-					>
+					<button class="action-btn remove" onclick={() => onRemove!(song.id)} title="Remove">
 						<IconX size={13} />
 					</button>
 				{/if}
@@ -151,24 +127,7 @@
 	.action-btn:hover { color: var(--ink); background: var(--surface-hover); }
 	.action-btn.remove:hover { color: var(--danger); background: var(--danger-soft); }
 
-	.underrated-btn.active { color: var(--rating-under); background: var(--rating-under-soft); }
-	.overrated-btn.active { color: var(--rating-over); background: var(--rating-over-soft); }
-	.unsure-btn.active { color: var(--rating-unsure); background: var(--rating-unsure-soft); }
-
-	.flag-loading {
-		width: 66px; /* 3 × 22px buttons */
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		color: var(--text-muted);
-	}
-
-	:global(.spin-sm) {
-		animation: spin-sm 1s linear infinite;
-	}
-	@keyframes spin-sm {
-		to { transform: rotate(360deg); }
-	}
+	.rerank-btn.active { color: var(--warning); background: var(--warning-soft); }
 
 	.rank {
 		font-family: var(--font-serif);
