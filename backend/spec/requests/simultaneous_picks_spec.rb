@@ -34,10 +34,14 @@ RSpec.describe "saving picks", type: :request do
       User.where(id: user.id).delete_all
     end
 
+    let(:pick_started) { Queue.new }
+
     # the pause sits after scores are read, so without the lock the requests always overlap
     before do
       headers
+      pick_started
       allow(EloService).to receive(:call).and_wrap_original do |original, *args, **kwargs|
+        pick_started << true
         sleep 0.3
         original.call(*args, **kwargs)
       end
@@ -85,7 +89,7 @@ RSpec.describe "saving picks", type: :request do
     it "does not let a pick in progress undo a reset" do
       at_once(
         ->(s) { pick(songs[0], songs[1], session: s) },
-        ->(s) { sleep 0.1; request(s, "reset") }
+        ->(s) { pick_started.pop(timeout: 5); request(s, "reset") }
       )
 
       expect(scores).to eq([ 1000.0, 1000.0, 1000.0 ])
@@ -95,7 +99,7 @@ RSpec.describe "saving picks", type: :request do
     def delete_during_pick(path)
       at_once(
         ->(s) { pick(songs[0], songs[1], session: s) },
-        ->(s) { sleep 0.1; s.delete(path, headers: headers); s.response.status }
+        ->(s) { pick_started.pop(timeout: 5); s.delete(path, headers: headers); s.response.status }
       )
     end
 
