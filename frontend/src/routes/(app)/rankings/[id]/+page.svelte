@@ -14,7 +14,7 @@
   } from "@tabler/icons-svelte";
   import { api, ApiError } from "$lib/api";
   import { rankings } from "$lib/stores/rankings.svelte";
-  import { matchupStore, type FlagType } from "$lib/stores/signals.svelte";
+  import { rerankStore, RERANK_PICKS } from "$lib/stores/signals.svelte";
   import type { BaseSong, RankedSong } from "$lib/types";
   import SongCard from "$lib/components/SongCard.svelte";
   import SongImportModal from "$lib/components/SongImportModal.svelte";
@@ -47,8 +47,10 @@
   let cardsAreaEl = $state<HTMLDivElement | null>(null);
   let rankedSongs = $state<RankedSong[]>([]);
   let shownPairs = $state<string[]>([]);
-  let fromQueue = $state(false);
-  let flaggingSong = $state<number | null>(null);
+  // the song the pair on screen is re-ranking, null for a normal pair
+  let rerankSongId = $state<number | null>(null);
+  let nextRerank = $derived(rerankStore.current(rankingId));
+  let finishedRerank = $derived(rerankStore.getFinished(rankingId));
   let importOpen = $state(false);
   let exportOpen = $state(false);
   let spotifyExportOpen = $state(false);
@@ -107,48 +109,54 @@
         matchup = null;
         rankedSongs = [];
         shownPairs = [];
-        fromQueue = false;
+        rerankSongId = null;
         loadNext();
         loadSongs();
       });
     }
   });
 
-  function nextUrl() {
-    if (shownPairs.length === 0)
-      return `/api/v1/rankings/${rankingId}/matchups/next`;
-    return `/api/v1/rankings/${rankingId}/matchups/next?skip_pairs=${shownPairs.join(";")}`;
+  async function fetchPair(id: number): Promise<{ pair: Matchup; rerankId: number | null }> {
+    const skipPairs = shownPairs.length > 0 ? `?skip_pairs=${shownPairs.join(";")}` : "";
+
+    for (let rerank; (rerank = rerankStore.current(id)); ) {
+      const songId = rerank.song.id;
+      try {
+        const pair = await api.get<Matchup>(
+          `/api/v1/rankings/${id}/matchups/rerank?song_id=${songId}&skip_ids=${rerank.opponentIds.join(",")}`,
+        );
+        return { pair, rerankId: songId };
+      } catch (err: unknown) {
+        // 422: every opponent was used, as in small lists. 404: the song is gone
+        if (!(err instanceof ApiError) || ![404, 422].includes(err.status)) throw err;
+        rerankStore.finish(id, songId);
+      }
+    }
+
+    return {
+      pair: await api.get<Matchup>(`/api/v1/rankings/${id}/matchups/next${skipPairs}`),
+      rerankId: null,
+    };
   }
 
   async function loadNext(skipped = false) {
     // a slow response must not replace a newer pair, or one from a ranking opened since
     const load = ++latestLoad;
 
-    // picked queue pairs stay out to save buffer space; skipped ones left no matchup to discourage a repeat
-    if (matchup && (skipped || !fromQueue)) {
+    // picked re-rank pairs stay out to save buffer space; skipped ones left no matchup to discourage a repeat
+    if (matchup && (skipped || rerankSongId === null)) {
       const pair = [matchup.song_a.id, matchup.song_b.id]
         .sort((a, b) => a - b)
         .join(",");
       shownPairs = [...shownPairs.slice(-SKIP_BUFFER_SIZE), pair];
     }
 
-    // serve from queue first — instant, no loading state
-    const queued = matchupStore.dequeue(rankingId);
-    if (queued) {
-      matchup = queued;
-      fromQueue = true;
-      confidence = 0.5;
-      sliderMoved = false;
-      matchupPhase = "ready";
-      return;
-    }
-
-    fromQueue = false;
     matchupPhase = "loading";
     try {
-      const next = await api.get<Matchup>(nextUrl());
+      const { pair, rerankId } = await fetchPair(rankingId);
       if (load !== latestLoad) return;
-      matchup = next;
+      matchup = pair;
+      rerankSongId = rerankId;
       confidence = 0.5;
       sliderMoved = false;
       matchupPhase = "ready";
@@ -156,25 +164,6 @@
       if (load !== latestLoad) return;
       matchupPhase =
         err instanceof ApiError && err.status === 422 ? "empty" : "error";
-    }
-  }
-
-  async function flag(songId: number, type: FlagType) {
-    if (flaggingSong !== null) return;
-    flaggingSong = songId;
-    // the user can open another ranking while this request is in flight
-    const flaggedIn = rankingId;
-    try {
-      const pairs = await api.get<
-        Array<{ song_a: BaseSong; song_b: BaseSong }>
-      >(
-        `/api/v1/rankings/${flaggedIn}/matchups/challenge?song_id=${songId}&flag_type=${type}`,
-      );
-      matchupStore.enqueue(flaggedIn, pairs, songId, type);
-    } catch {
-      // silently ignore
-    } finally {
-      flaggingSong = null;
     }
   }
 
@@ -194,6 +183,8 @@
     if (!matchup || matchupPhase !== "ready") return;
     matchupPhase = "picking";
     const pickedIn = rankingId;
+    const rerank = rerankStore.find(pickedIn, rerankSongId);
+    const opponentId = matchup.song_b.id;
     try {
       const winnerId =
         confidence <= 0.5 ? matchup.song_a.id : matchup.song_b.id;
@@ -205,9 +196,13 @@
           song_a_id: matchup.song_a.id,
           song_b_id: matchup.song_b.id,
           confidence: normalizedConfidence,
+          // only the first pick resets the song, so a re-rank with no picks changes nothing
+          rerank_song_id: rerank?.picksLeft === RERANK_PICKS ? rerank.song.id : undefined,
         },
       });
-      // the opened ranking loads itself; loading again here would use up one of its queued pairs
+      // a re-rank cancelled and restarted during the save is a new round, which this pick is not part of
+      if (rerank && rerankStore.find(pickedIn, rerank.song.id) === rerank)
+        rerankStore.recordPick(pickedIn, rerank.song.id, opponentId);
       if (rankingId !== pickedIn) return;
       await Promise.all([loadNext(), loadSongs()]);
     } catch {
@@ -221,7 +216,9 @@
   }
 
   function skipMatchup() {
-    if (matchup && matchupPhase === "ready") loadNext(true);
+    if (!matchup || matchupPhase !== "ready") return;
+    if (rerankSongId !== null) rerankStore.useOpponent(rankingId, rerankSongId, matchup.song_b.id);
+    loadNext(true);
   }
 
   function positionToConfidence(clientX: number, rect: DOMRect): number {
@@ -266,6 +263,7 @@
   async function resetRanking() {
     const resetIn = rankingId;
     await api.post(`/api/v1/rankings/${resetIn}/reset`, {});
+    rerankStore.clear(resetIn);
     if (rankingId !== resetIn) return;
     shownPairs = [];
     await Promise.all([loadNext(), loadSongs()]);
@@ -275,7 +273,7 @@
   async function removeSong(songId: number) {
     const removedFrom = rankingId;
     await api.delete(`/api/v1/rankings/${removedFrom}/songs/${songId}`);
-    matchupStore.removeSong(removedFrom, songId);
+    rerankStore.removeSong(removedFrom, songId);
     if (rankingId !== removedFrom) return;
     rankedSongs = rankedSongs.filter((s) => s.id !== songId);
     loadNext();
@@ -292,7 +290,11 @@
       pendingRemoval !== null,
   );
 
+  // :focus-visible cannot tell tab from click here, since any key press turns it on
+  let tabbedToFocus = false;
+
   function onKeydown(e: KeyboardEvent) {
+    if (e.key === "Tab") tabbedToFocus = true;
     if (overlayOpen) return;
     if ((e.metaKey || e.ctrlKey) && e.key === "k") {
       e.preventDefault();
@@ -313,10 +315,11 @@
       submitMatchup();
     }
     if (e.key === "Enter") {
+      if (tabbedToFocus && document.activeElement?.matches("button, a")) return;
       e.preventDefault();
       confirmSlider();
     }
-    // no repeat: queued pairs load instantly, so a held key would skip them all
+    // no repeat: a held key would skip pair after pair
     if (e.key.toLowerCase() === "s" && !e.repeat && !e.metaKey && !e.ctrlKey) {
       e.preventDefault();
       skipMatchup();
@@ -329,7 +332,11 @@
   }
 </script>
 
-<svelte:window onkeydown={onKeydown} onpointermove={onPointerMove} />
+<svelte:window
+  onkeydown={onKeydown}
+  onpointermove={onPointerMove}
+  onpointerdown={() => (tabbedToFocus = false)}
+/>
 
 <div class="mobile-tabs">
   <button
@@ -353,13 +360,18 @@
     <div class="matchup-header">
       <p class="label">which do you prefer?</p>
       <p class="ranking-name">{ranking.name}</p>
-      {#if matchupStore.queueLength(rankingId) > 0}
-        <p class="queue-badge">
-          {matchupStore.queueLength(rankingId)} challenge{matchupStore.queueLength(rankingId) ===
-          1
-            ? ""
-            : "s"} queued
+      {#if nextRerank}
+        <p class="rerank-note">
+          <span class="rerank-title">{rerankSongId === nextRerank.song.id ? "re-ranking" : "next: re-rank"} {nextRerank.song.title}</span>
+          <span>{nextRerank.picksLeft} {nextRerank.picksLeft === 1 ? "pick" : "picks"} left</span>
         </p>
+      {/if}
+      {#if finishedRerank}
+        <div class="rerank-note">
+          <span class="rerank-title">re-ranked {finishedRerank.title}</span>
+          <button onclick={() => rerankStore.keepGoing(rankingId)}>keep going</button>
+          <button onclick={() => rerankStore.dismissFinished(rankingId)}>done</button>
+        </div>
       {/if}
     </div>
   {/if}
@@ -397,15 +409,14 @@
           song={matchup.song_a}
           tilt={-1.2}
           disabled={false}
-          flag={matchupStore.getFlagType(rankingId, matchup.song_a.id)}
-          onClearFlag={() => matchupStore.clearFlag(rankingId, matchup!.song_a.id)}
+          reranking={rerankSongId === matchup.song_a.id &&
+            rerankStore.find(rankingId, rerankSongId) !== undefined}
+          onCancelRerank={() => rerankStore.cancel(rankingId, matchup!.song_a.id)}
         />
         <SongCard
           song={matchup.song_b}
           tilt={1.2}
           disabled={false}
-          flag={matchupStore.getFlagType(rankingId, matchup.song_b.id)}
-          onClearFlag={() => matchupStore.clearFlag(rankingId, matchup!.song_b.id)}
         />
       </div>
       <ConfidenceSlider {confidence} />
@@ -586,8 +597,6 @@
       {rankingId}
       songs={rankedSongs}
       onRemove={(id) => (pendingRemoval = rankedSongs.find((s) => s.id === id) ?? null)}
-      onFlag={flag}
-      {flaggingSong}
       {albumFilter}
     />
   {:else}
@@ -696,7 +705,12 @@
     font-size: 28px;
   }
 
-  .queue-badge {
+  .rerank-note {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: 100%;
+    box-sizing: border-box;
     font-family: var(--font-ui);
     font-size: 9.5px;
     letter-spacing: 0.8px;
@@ -706,6 +720,26 @@
     border: 1px solid var(--warning-edge);
     border-radius: 20px;
     padding: 3px 10px;
+  }
+  .rerank-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 260px;
+  }
+  .rerank-note > :not(.rerank-title) {
+    flex-shrink: 0;
+  }
+  .rerank-note button {
+    background: none;
+    border: none;
+    padding: 4px 2px;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    color: inherit;
+    text-decoration: underline;
+    cursor: pointer;
   }
 
   .cards-area {

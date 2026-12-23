@@ -1,23 +1,20 @@
 <script lang="ts">
-	import { IconTrendingDown, IconTrendingUp, IconQuestionMark, IconX } from '@tabler/icons-svelte';
+	import { IconArrowsSort, IconX } from '@tabler/icons-svelte';
 	import type { BaseSong } from '$lib/types';
-	import type { FlagType } from '$lib/stores/signals.svelte';
 
 	let {
 		song,
 		tilt,
 		disabled,
-		flag,
-		onClearFlag
+		reranking = false,
+		onCancelRerank
 	}: {
 		song: BaseSong;
 		tilt: number;
 		disabled: boolean;
-		flag?: FlagType;
-		onClearFlag?: () => void;
+		reranking?: boolean;
+		onCancelRerank?: () => void;
 	} = $props();
-
-	const flagIcon = { overrated: IconTrendingDown, underrated: IconTrendingUp, unsure: IconQuestionMark };
 </script>
 
 <div class="card" style="transform: rotate({tilt}deg)" class:disabled>
@@ -30,11 +27,10 @@
 	<div class="meta">
 		<p class="title">{song.title}</p>
 		<p class="artist">{song.artist_name}</p>
-		{#if flag}
-			{@const Icon = flagIcon[flag]}
-			<button class="flag-badge" onclick={(e) => { e.stopPropagation(); onClearFlag?.(); }}>
-				<Icon size={11} />
-				{flag}
+		{#if reranking}
+			<button class="rerank-badge" title="Cancel re-rank" onclick={(e) => { e.stopPropagation(); onCancelRerank?.(); }}>
+				<IconArrowsSort size={11} />
+				re-ranking
 				<IconX size={10} />
 			</button>
 		{/if}
@@ -92,7 +88,7 @@
 		text-transform: uppercase;
 	}
 
-	.flag-badge {
+	.rerank-badge {
 		display: flex;
 		align-items: center;
 		gap: 4px;
@@ -107,7 +103,7 @@
 		cursor: pointer;
 		transition: background 0.1s;
 	}
-	.flag-badge:hover { background: var(--surface-hover); }
+	.rerank-badge:hover { background: var(--surface-hover); }
 
 	@media (min-width: 769px) and (max-width: 1199px) {
 		.card { gap: 12px; }
