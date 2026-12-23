@@ -41,6 +41,7 @@
     "loading" | "ready" | "picking" | "empty" | "error"
   >("loading");
   let confidence = $state(0.5);
+  let latestLoad = 0;
   let cardsAreaEl = $state<HTMLDivElement | null>(null);
   let rankedSongs = $state<RankedSong[]>([]);
   let shownPairs = $state<string[]>([]);
@@ -118,6 +119,9 @@
   }
 
   async function loadNext() {
+    // a slow response must not replace a newer pair, or one from a ranking opened since
+    const load = ++latestLoad;
+
     // only non-queue matchups go into the skip buffer
     if (matchup && !fromQueue) {
       const pair = [matchup.song_a.id, matchup.song_b.id]
@@ -139,10 +143,13 @@
     fromQueue = false;
     matchupPhase = "loading";
     try {
-      matchup = await api.get<Matchup>(nextUrl());
+      const next = await api.get<Matchup>(nextUrl());
+      if (load !== latestLoad) return;
+      matchup = next;
       confidence = 0.5;
       matchupPhase = "ready";
     } catch (err: unknown) {
+      if (load !== latestLoad) return;
       matchupPhase =
         err instanceof ApiError && err.status === 422 ? "empty" : "error";
     }
@@ -168,10 +175,12 @@
   }
 
   async function loadSongs() {
+    const loadingFor = rankingId;
     try {
-      rankedSongs = await api.get<RankedSong[]>(
-        `/api/v1/rankings/${rankingId}/songs`,
+      const songs = await api.get<RankedSong[]>(
+        `/api/v1/rankings/${loadingFor}/songs`,
       );
+      if (rankingId === loadingFor) rankedSongs = songs;
     } catch {
       // non-critical — list just stays stale
     }
@@ -180,12 +189,13 @@
   async function submitMatchup() {
     if (!matchup || matchupPhase !== "ready") return;
     matchupPhase = "picking";
+    const pickedIn = rankingId;
     try {
       const winnerId =
         confidence <= 0.5 ? matchup.song_a.id : matchup.song_b.id;
       const normalizedConfidence =
         confidence <= 0.5 ? 1 - confidence : confidence;
-      await api.post(`/api/v1/rankings/${rankingId}/matchups`, {
+      await api.post(`/api/v1/rankings/${pickedIn}/matchups`, {
         matchup: {
           winner_id: winnerId,
           song_a_id: matchup.song_a.id,
@@ -193,8 +203,11 @@
           confidence: normalizedConfidence,
         },
       });
+      // the opened ranking loads itself; loading again here would use up one of its queued pairs
+      if (rankingId !== pickedIn) return;
       await Promise.all([loadNext(), loadSongs()]);
     } catch {
+      if (rankingId !== pickedIn) return;
       matchupPhase = "error";
     }
   }
@@ -237,8 +250,10 @@
   );
 
   async function resetRanking() {
+    const resetIn = rankingId;
+    await api.post(`/api/v1/rankings/${resetIn}/reset`, {});
+    if (rankingId !== resetIn) return;
     shownPairs = [];
-    await api.post(`/api/v1/rankings/${rankingId}/reset`, {});
     await Promise.all([loadNext(), loadSongs()]);
   }
 
