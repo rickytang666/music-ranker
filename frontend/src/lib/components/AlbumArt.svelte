@@ -8,7 +8,7 @@
 </script>
 
 {#if src}
-	<img {src} {alt} class="art {shape}" style="width:{size}px;height:{size}px" />
+	<img {src} {alt} loading="lazy" class="art {shape}" style="width:{size}px;height:{size}px" />
 {:else}
 	<div class="art {shape} placeholder" style="width:{size}px;height:{size}px"></div>
 {/if}
