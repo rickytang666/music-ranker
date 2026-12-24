@@ -12,7 +12,7 @@
 			rel="stylesheet"
 		/>
 		<script>
-			// runs before first paint, or dark mode flashes light on every load
+			// must run before first paint, or dark mode flashes light
 			(() => {
 				let saved = null;
 				try { saved = localStorage.getItem('theme'); } catch { /* storage blocked */ }
@@ -30,14 +30,14 @@
 				--ink-pressed: #333333;
 				--text-muted: #696969;
 
-				/* for anything sitting on an ink fill, which is dark in light mode and light in dark mode */
+				/* on an ink fill, which flips to light in dark mode */
 				--on-ink-soft: rgba(255, 255, 255, 0.45);
 				--on-ink-strong: rgba(255, 255, 255, 0.9);
 				--on-ink-hover: rgba(255, 255, 255, 0.14);
 				--on-ink-danger: #dc6f63;
 				--on-ink-spotify: #1db954;
 
-				/* semantic colour, reads on paper */
+				/* semantic colour */
 				--accent: #c03c16;
 				--danger: #c0392b;
 				--danger-deep: #a63125;
@@ -45,7 +45,6 @@
 				--warning: #8f5b05;
 				--spotify: #15853c;
 
-				/* spotify's own button colours, the same in both themes */
 				--spotify-brand: #1db954;
 				--spotify-brand-text: #1a1a1a;
 
@@ -65,7 +64,6 @@
 				--scrim: rgba(26, 26, 26, 0.45);
 				--scrim-heavy: rgba(26, 26, 26, 0.5);
 				--border: 1.5px solid var(--ink);
-				/* opaque, so a near-black or near-white cover never blends into the page */
 				--cover-edge: #8a8a86;
 
 				/* elevation, kept separate from surfaces: shadow is not a background */
@@ -115,7 +113,6 @@
 				--scrim-heavy: rgba(0, 0, 0, 0.65);
 				--cover-edge: #7d7c77;
 
-				/* a black shadow is invisible on a dark page */
 				--shadow-soft: rgba(255, 255, 255, 0.08);
 				--shadow: rgba(255, 255, 255, 0.12);
 				--shadow-strong: rgba(0, 0, 0, 0.5);
