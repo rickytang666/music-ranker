@@ -31,27 +31,28 @@ class SpotifyImporterService
     upsert_songs(tracks)
   end
 
-  def artist_albums(artist_id)
-    fetch_all_albums(artist_id).map do |a|
+  def artist_catalog(artist_id)
+    albums, missing = fetch_albums(artist_album_ids(artist_id))
+    tracks = albums.to_h { |album| [album["id"], all_tracks(album)] }
+    songs = upsert_songs(albums.flat_map { |a| tracks[a["id"]].map { |t| serialize_track(t, album: a) } }).index_by(&:spotify_track_id)
+
+    catalog = albums.map do |album|
       {
-        id: a["id"],
-        name: a["name"],
-        artist_name: a.dig("artists", 0, "name"),
-        image_url: a.dig("images", 0, "url"),
-        release_date: a["release_date"]
+        id: album["id"],
+        name: album["name"],
+        type: album["album_type"],
+        release_date: album["release_date"],
+        image_url: album.dig("images", 0, "url"),
+        tracks: tracks[album["id"]].map { |t| catalog_track(t, songs[t["id"]], artist_id) }
       }
     end
-  end
-
-  def import_artist_tracks(artist_id)
-    import_albums(fetch_all_albums(artist_id).map { |a| a["id"] })
+    { albums: catalog, missing_albums: missing }
   end
 
   def import_albums(album_ids)
-    # spotify returns null for an album it can't load
-    missing, albums = album_ids.uniq.each_slice(ALBUM_BATCH).flat_map { |ids| @client.albums(ids)["albums"] }.partition(&:nil?)
+    albums, missing = fetch_albums(album_ids)
     songs = upsert_songs(albums.flat_map { |album| all_tracks(album).map { |t| serialize_track(t, album: album) } })
-    { songs: songs, missing_albums: missing.size }
+    { songs: songs, missing_albums: missing }
   end
 
   private
@@ -68,8 +69,24 @@ class SpotifyImporterService
     items
   end
 
-  def fetch_all_albums(artist_id)
-    paginate_spotify { |offset| @client.artist_albums(artist_id, offset: offset) }
+  def artist_album_ids(artist_id)
+    paginate_spotify { |offset| @client.artist_albums(artist_id, offset: offset) }.map { |a| a["id"] }
+  end
+
+  def fetch_albums(ids)
+    # spotify returns null for an album it can't load
+    missing, albums = ids.uniq.each_slice(ALBUM_BATCH).flat_map { |batch| @client.albums(batch)["albums"] }.partition(&:nil?)
+    [albums, missing.size]
+  end
+
+  def catalog_track(track, song, artist_id)
+    {
+      id: song.id,
+      title: track["name"],
+      artist_name: song.artist_name,
+      duration_ms: track["duration_ms"],
+      credited: track["artists"].any? { |a| a["id"] == artist_id }
+    }
   end
 
   def all_tracks(album)

@@ -2,6 +2,7 @@
 	import { IconSearch, IconLoader2 } from '@tabler/icons-svelte';
 	import { api, describeError } from '$lib/api';
 	import type { BaseSong } from '$lib/types';
+	import ArtistSongs, { type ArtistAlbum } from './ArtistSongs.svelte';
 	import ImportItem from './ImportItem.svelte';
 	import Modal from './Modal.svelte';
 
@@ -35,7 +36,7 @@
 	const ALBUM_BATCH = 20;
 
 	type Mode = 'song' | 'album' | 'artist';
-	type Phase = 'idle' | 'searching' | 'results' | 'loading' | 'discography' | 'tracks' | 'no-results' | 'error';
+	type Phase = 'idle' | 'searching' | 'results' | 'loading' | 'artist-songs' | 'tracks' | 'no-results' | 'error';
 
 	let mode = $state<Mode>('song');
 	let phase = $state<Phase>('idle');
@@ -66,6 +67,8 @@
 
 	let tracks = $state<BaseSong[]>([]);
 	let missingAlbums = $state(0);
+	let artistAlbums = $state<ArtistAlbum[]>([]);
+	let artistRequest = 0;
 	let selectedTracks = $state(new Set<number>());
 
 	let searchTimer: ReturnType<typeof setTimeout>;
@@ -84,6 +87,7 @@
 
 	function switchMode(m: Mode) {
 		if (mode === m) return;
+		artistRequest++;
 		mode = m;
 		query = '';
 		phase = 'idle';
@@ -97,6 +101,7 @@
 	}
 
 	function onInput() {
+		artistRequest++;
 		clearTimeout(searchTimer);
 		const q = query.trim();
 		if (!q) { phase = 'idle'; return; }
@@ -137,13 +142,6 @@
 		selectedItems = toggleSetItem(selectedItems, id);
 	}
 
-	function toggleAllItems() {
-		selectedItems =
-			selectedItems.size === albumResults.length
-				? new Set()
-				: new Set(albumResults.map((a) => a.id));
-	}
-
 	function toggleTrack(id: number) {
 		selectedTracks = toggleSetItem(selectedTracks, id);
 	}
@@ -153,16 +151,26 @@
 			selectedTracks.size === tracks.length ? new Set() : new Set(tracks.map((t) => t.id));
 	}
 
-	async function loadDiscography(artistId: string) {
-		selectedItems = new Set();
-		loadingMsg = 'loading discography…';
+	function selectSuggested() {
+		selectedTracks = new Set(
+			artistAlbums.flatMap((a) => a.tracks).filter((t) => !t.skip_reason).map((t) => t.id)
+		);
+	}
+
+	async function loadArtistSongs(artistId: string) {
+		// a late reply must not replace what was opened since
+		const request = ++artistRequest;
+		loadingMsg = 'loading songs…';
 		phase = 'loading';
 		try {
-			albumResults = await api.get<AlbumResult[]>(`/api/v1/spotify/artists/${artistId}/albums`);
-			selectedItems = new Set(albumResults.map((a) => a.id));
-			phase = albumResults.length ? 'discography' : 'no-results';
+			const r = await api.get<{ albums: ArtistAlbum[]; missing_albums: number }>(`/api/v1/spotify/artists/${artistId}/tracks`);
+			if (request !== artistRequest) return;
+			artistAlbums = r.albums;
+			missingAlbums = r.missing_albums;
+			selectSuggested();
+			phase = r.albums.length ? 'artist-songs' : 'no-results';
 		} catch (e) {
-			fail('load discography', e, () => loadDiscography(artistId));
+			if (request === artistRequest) fail('load artist songs', e, () => loadArtistSongs(artistId));
 		}
 	}
 
@@ -194,15 +202,10 @@
 	}
 
 	function backToResults() {
-		phase = mode === 'artist' ? 'discography' : 'results';
-		tracks = [];
-		selectedTracks = new Set();
-	}
-
-	function backToArtistResults() {
 		phase = 'results';
-		albumResults = [];
-		selectedItems = new Set();
+		tracks = [];
+		artistAlbums = [];
+		selectedTracks = new Set();
 	}
 
 	async function addSongs() {
@@ -221,13 +224,16 @@
 
 	let canAdd = $derived(
 		(mode === 'song' && phase === 'results' && selectedTracks.size > 0) ||
-		(phase === 'tracks' && selectedTracks.size > 0)
+		((phase === 'tracks' || phase === 'artist-songs') && selectedTracks.size > 0)
 	);
-	let canLoad = $derived(
-		(phase === 'results' && mode === 'album' && selectedItems.size > 0) ||
-		(phase === 'discography' && selectedItems.size > 0)
-	);
+	let canLoad = $derived(phase === 'results' && mode === 'album' && selectedItems.size > 0);
 </script>
+
+{#snippet missingNotice()}
+	{#if missingAlbums}
+		<p class="notice">{missingAlbums} album{missingAlbums > 1 ? 's' : ''} couldn't be loaded</p>
+	{/if}
+{/snippet}
 
 <Modal title="Add songs" subtitle="· {rankingName}" width="680px" {onClose}>
 		<div class="mode-tabs">
@@ -298,32 +304,21 @@
 								imageShape="round"
 								name={artist.name}
 								variant="navigate"
-								onSelect={() => loadDiscography(artist.id)}
+								onSelect={() => loadArtistSongs(artist.id)}
 							/>
 						</li>
 					{/each}
 				</ul>
 
-			{:else if phase === 'discography'}
+			{:else if phase === 'artist-songs'}
 				<div class="list-header">
-					<button class="text-btn" onclick={backToArtistResults}>← back</button>
-					<button class="text-btn" onclick={toggleAllItems}>
-						{selectedItems.size === albumResults.length ? 'deselect all' : 'select all'}
+					<button class="text-btn" onclick={backToResults}>← back</button>
+					<button class="text-btn" onclick={() => (selectedTracks.size ? (selectedTracks = new Set()) : selectSuggested())}>
+						{selectedTracks.size ? 'deselect all' : 'select suggested'}
 					</button>
 				</div>
-				<ul class="item-list">
-					{#each albumResults as album (album.id)}
-						<li>
-							<ImportItem
-								imageUrl={album.image_url}
-								name={album.name}
-								sub={album.artist_name}
-								selected={selectedItems.has(album.id)}
-								onSelect={() => toggleItem(album.id)}
-							/>
-						</li>
-					{/each}
-				</ul>
+				{@render missingNotice()}
+				<ArtistSongs albums={artistAlbums} bind:selected={selectedTracks} />
 
 			{:else if phase === 'tracks'}
 				<div class="list-header">
@@ -332,9 +327,7 @@
 						{selectedTracks.size === tracks.length ? 'deselect all' : 'select all'}
 					</button>
 				</div>
-				{#if missingAlbums}
-					<p class="notice">{missingAlbums} album{missingAlbums > 1 ? 's' : ''} couldn't be loaded</p>
-				{/if}
+				{@render missingNotice()}
 				<ul class="item-list">
 					{#each tracks as track (track.id)}
 						<li>
@@ -364,11 +357,13 @@
 
 		<footer>
 			<span class="count">
-				{#if phase === 'tracks'}
+				{#if phase === 'artist-songs'}
+					{selectedTracks.size} selected
+				{:else if phase === 'tracks'}
 					{selectedTracks.size} / {tracks.length} selected
 				{:else if mode === 'song' && phase === 'results'}
 					{selectedTracks.size > 0 ? `${selectedTracks.size} selected` : ''}
-				{:else if (phase === 'results' || phase === 'discography') && selectedItems.size > 0}
+				{:else if phase === 'results' && selectedItems.size > 0}
 					{selectedItems.size} selected
 				{/if}
 			</span>
