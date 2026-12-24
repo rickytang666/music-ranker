@@ -11,10 +11,14 @@
     IconTrash,
     IconLogout,
     IconRefresh,
+    IconDeviceDesktop,
+    IconSun,
+    IconMoon,
   } from "@tabler/icons-svelte";
   import { onMount } from "svelte";
   import { api } from "$lib/api";
   import { auth } from "$lib/stores/auth.svelte";
+  import { theme, type ThemeChoice } from "$lib/stores/theme.svelte";
   import { rankings, type Ranking } from "$lib/stores/rankings.svelte";
 
   let {
@@ -36,6 +40,19 @@
     mq.addEventListener("change", handleMediaQueryChange);
     return () => mq.removeEventListener("change", handleMediaQueryChange);
   });
+
+  const themeOptions: { value: ThemeChoice; label: string; Icon: typeof IconSun }[] = [
+    { value: "system", label: "System theme", Icon: IconDeviceDesktop },
+    { value: "light", label: "Light theme", Icon: IconSun },
+    { value: "dark", label: "Dark theme", Icon: IconMoon },
+  ];
+  let themeIndex = $derived(themeOptions.findIndex((o) => o.value === theme.choice));
+  let currentTheme = $derived(themeOptions[themeIndex]);
+
+  function cycleTheme() {
+    theme.set(themeOptions[(themeIndex + 1) % themeOptions.length].value);
+  }
+
   let creating = $state(false);
   let newName = $state("");
   let saving = $state(false);
@@ -241,6 +258,14 @@
       >
         <IconPlus size={16} />
       </button>
+      <button
+        class="glyph-theme"
+        onclick={cycleTheme}
+        title={`${currentTheme.label} (click to change)`}
+        aria-label={`${currentTheme.label}, click to change`}
+      >
+        <currentTheme.Icon size={16} />
+      </button>
       <button class="glyph-logout" onclick={logout} title="Log out">
         <IconLogout size={16} />
       </button>
@@ -274,6 +299,19 @@
         <IconPlus size={14} />
         New Ranking
       </button>
+      <div class="theme-switch" role="group" aria-label="Theme">
+        {#each themeOptions as { value, label, Icon } (value)}
+          <button
+            class:active={theme.choice === value}
+            onclick={() => theme.set(value)}
+            title={label}
+            aria-label={label}
+            aria-pressed={theme.choice === value}
+          >
+            <Icon size={14} />
+          </button>
+        {/each}
+      </div>
       <div class="account">
         <div class="avatar" aria-hidden="true">
           {#if auth.user?.image_url && !avatarFailed}
@@ -404,11 +442,11 @@
     background: var(--ink);
     color: var(--paper);
 
-    --icon: var(--on-dark-soft);
-    --icon-hover: var(--on-dark-strong);
-    --icon-hover-bg: var(--on-dark-hover);
-    --icon-danger: var(--danger-bright);
-    --icon-sync: var(--spotify-bright);
+    --icon: var(--on-ink-soft);
+    --icon-hover: var(--on-ink-strong);
+    --icon-hover-bg: var(--on-ink-hover);
+    --icon-danger: var(--on-ink-danger);
+    --icon-sync: var(--on-ink-spotify);
   }
   .tab-row.active .tab-link {
     color: var(--paper);
@@ -575,6 +613,33 @@
     justify-content: flex-end;
   }
 
+  .theme-switch {
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--line-soft);
+    border-radius: 6px;
+  }
+  .theme-switch button {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 26px;
+    border: none;
+    border-radius: 4px;
+    background: none;
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+  .theme-switch button:hover {
+    color: var(--ink);
+  }
+  .theme-switch button.active {
+    background: var(--surface-active);
+    color: var(--ink);
+  }
+
   .account {
     display: flex;
     align-items: center;
@@ -643,6 +708,7 @@
     background: var(--danger-softer);
   }
 
+  .glyph-theme,
   .glyph-logout {
     display: flex;
     align-items: center;
@@ -657,6 +723,10 @@
     transition:
       color 0.1s,
       background 0.1s;
+  }
+  .glyph-theme:hover {
+    color: var(--ink);
+    background: var(--surface-hover);
   }
   .glyph-logout:hover {
     color: var(--danger);

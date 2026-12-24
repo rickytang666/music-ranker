@@ -558,8 +558,8 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    background: var(--spotify-bright);
-    color: var(--ink);
+    background: var(--spotify-brand);
+    color: var(--spotify-brand-text);
     font-family: var(--font-ui);
     font-size: 14px;
     font-weight: 600;
