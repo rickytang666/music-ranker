@@ -18,7 +18,7 @@ RSpec.describe "spotify import" do
     end
   end
 
-  def track(id) = { "id" => id, "name" => "Song #{id}", "artists" => [{ "name" => "Artist" }] }
+  def track(id) = { "id" => id, "name" => "Song #{id}", "duration_ms" => 200_000, "artists" => [{ "id" => "artist", "name" => "Artist" }] }
 
   def album(id, tracks, next_page: nil)
     { "id" => id, "name" => "Album #{id}", "images" => [{ "url" => "art" }], "release_date" => "2020",
@@ -32,15 +32,24 @@ RSpec.describe "spotify import" do
   end
 
   it "reads every page of an artist's albums, at most 10 at a time" do
-    all = (1..23).map { |n| { "id" => "a#{n}", "name" => "Album #{n}" } }
-    stub_spotify do |_, query|
+    ids = (1..23).map { |n| "a#{n}" }
+    stub_spotify do |uri, query|
+      if uri.path.end_with?("/albums") && query["ids"]
+        next reply(200, { albums: query["ids"].split(",").map { |id| album(id, [track("t-#{id}")]) } })
+      end
       next reply(400, { error: { message: "Invalid limit" } }) if query["limit"].to_i > 10
 
       offset = query["offset"].to_i
-      reply(200, { items: all[offset, 10], next: (offset + 10 < 23 ? "more" : nil) })
+      reply(200, { items: ids[offset, 10].map { |id| { id: id } }, next: (offset + 10 < 23 ? "more" : nil) })
     end
 
-    expect(SpotifyImporterService.new(user).artist_albums("artist").map { |a| a[:id] }).to eq(all.map { |a| a["id"] })
+    catalog = SpotifyImporterService.new(user).artist_catalog("artist")
+
+    expect(catalog[:albums].map { |a| a[:id] }).to eq(ids)
+    expect(catalog[:missing_albums]).to eq(0)
+    expect(catalog[:albums].first[:tracks]).to eq(
+      [{ id: Song.find_by!(spotify_track_id: "t-a1").id, title: "Song t-a1", artist_name: "Artist", duration_ms: 200_000, credited: true }]
+    )
   end
 
   it "imports albums in batches of 20 and pages past 50 tracks" do

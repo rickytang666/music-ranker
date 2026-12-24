@@ -3,7 +3,7 @@
 	import AlbumArt from './AlbumArt.svelte';
 
 	let { imageUrl, imageShape = 'square', name, sub, variant = 'check', selected = false, onSelect }: {
-		imageUrl: string | null;
+		imageUrl?: string | null;
 		imageShape?: 'square' | 'round';
 		name: string;
 		sub?: string;
@@ -14,7 +14,9 @@
 </script>
 
 <button class="item-row" class:selected={variant === 'check' && selected} onclick={onSelect}>
-	<AlbumArt src={imageUrl} alt={name} size={38} shape={imageShape} />
+	{#if imageUrl !== undefined}
+		<AlbumArt src={imageUrl} alt={name} size={38} shape={imageShape} />
+	{/if}
 	<div class="item-info">
 		<span class="item-name">{name}</span>
 		{#if sub}<span class="item-sub">{sub}</span>{/if}

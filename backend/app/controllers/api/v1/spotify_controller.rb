@@ -21,13 +21,9 @@ module Api
         render json: songs.map { |s| s.as_json(only: Song::JSON_FIELDS) }
       end
 
-      def artist_albums
-        results = importer.artist_albums(params[:id])
-        render json: results
-      end
-
       def artist_tracks
-        render_import importer.import_artist_tracks(params[:id])
+        catalog = ArtistCatalog.load(params[:id]) { importer.artist_catalog(params[:id]) }
+        render json: { albums: SongPickerService.call(catalog[:albums]), missing_albums: catalog[:missing_albums] }
       end
 
       def album_tracks
@@ -35,15 +31,12 @@ module Api
         limit = SpotifyImporterService::ALBUM_BATCH
         return render json: { error: "at most #{limit} albums at a time" }, status: :bad_request if ids.size > limit
 
-        render_import importer.import_albums(ids)
-      end
-
-      private
-
-      def render_import(result)
+        result = importer.import_albums(ids)
         songs = result[:songs].map { |s| s.as_json(only: Song::JSON_FIELDS) }
         render json: { songs: songs, missing_albums: result[:missing_albums] }
       end
+
+      private
 
       def importer
         @importer ||= SpotifyImporterService.new(current_user)

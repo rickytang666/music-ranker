@@ -10,9 +10,16 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_23_060000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_24_040000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
+
+  create_table "artist_catalogs", force: :cascade do |t|
+    t.jsonb "albums", null: false
+    t.datetime "fetched_at", null: false
+    t.string "spotify_artist_id", null: false
+    t.index ["spotify_artist_id"], name: "index_artist_catalogs_on_spotify_artist_id", unique: true
+  end
 
   create_table "matchups", force: :cascade do |t|
     t.float "confidence", default: 1.0
