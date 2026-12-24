@@ -128,7 +128,7 @@
 	.action-btn:hover { color: var(--ink); background: var(--surface-hover); }
 	.action-btn.remove:hover { color: var(--danger); background: var(--danger-soft); }
 
-	.rerank-btn.active { color: var(--warning); background: var(--warning-soft); }
+	.rerank-btn.active { color: var(--ink); background: var(--surface-active); }
 
 	.rank {
 		font-family: var(--font-serif);
