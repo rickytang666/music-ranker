@@ -27,16 +27,19 @@ module Api
       end
 
       def artist_tracks
-        songs = importer.import_artist_tracks(params[:id])
-        render json: songs.map { |s| s.as_json(only: Song::JSON_FIELDS) }
+        render_import importer.import_artist_tracks(params[:id])
       end
 
       def album_tracks
-        songs = importer.import_albums(params.require(:ids).split(",").first(SpotifyImporterService::ALBUM_BATCH))
-        render json: songs.map { |s| s.as_json(only: Song::JSON_FIELDS) }
+        render_import importer.import_albums(params.require(:ids).split(",").first(SpotifyImporterService::ALBUM_BATCH))
       end
 
       private
+
+      def render_import(result)
+        songs = result[:songs].map { |s| s.as_json(only: Song::JSON_FIELDS) }
+        render json: { songs: songs, missing_albums: result[:missing_albums] }
+      end
 
       def importer
         @importer ||= SpotifyImporterService.new(current_user)

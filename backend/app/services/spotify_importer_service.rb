@@ -48,8 +48,10 @@ class SpotifyImporterService
   end
 
   def import_albums(album_ids)
-    albums = album_ids.uniq.each_slice(ALBUM_BATCH).flat_map { |ids| @client.albums(ids)["albums"].compact }
-    upsert_songs(albums.flat_map { |album| all_tracks(album).map { |t| serialize_track(t, album: album) } })
+    # spotify returns null for an album it can't load
+    missing, albums = album_ids.uniq.each_slice(ALBUM_BATCH).flat_map { |ids| @client.albums(ids)["albums"] }.partition(&:nil?)
+    songs = upsert_songs(albums.flat_map { |album| all_tracks(album).map { |t| serialize_track(t, album: album) } })
+    { songs: songs, missing_albums: missing.size }
   end
 
   private

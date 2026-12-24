@@ -51,12 +51,21 @@ RSpec.describe "spotify import" do
     end
     create(:song, spotify_track_id: "t-a2", title: "Already here")
 
-    songs = SpotifyImporterService.new(user).import_albums((1..21).map { |n| "a#{n}" })
+    songs = SpotifyImporterService.new(user).import_albums((1..21).map { |n| "a#{n}" })[:songs]
 
     expect(songs.map(&:spotify_track_id)).to eq((1..51).map { |n| "long#{n}" } + (2..21).map { |n| "t-a#{n}" })
     expect(songs.find { |s| s.spotify_track_id == "t-a2" }.title).to eq("Already here")
     expect(songs.first).to have_attributes(album_name: "Album a1", album_art_url: "art", spotify_album_id: "a1")
     expect(requests.size).to eq(3)
+  end
+
+  it "counts albums spotify could not load" do
+    stub_spotify { reply(200, { albums: [album("a1", [track("t1")]), nil] }) }
+
+    result = SpotifyImporterService.new(user).import_albums(%w[a1 a2])
+
+    expect(result[:songs].map(&:spotify_track_id)).to eq(["t1"])
+    expect(result[:missing_albums]).to eq(1)
   end
 
   it "fails instead of silently leaving an album out" do
