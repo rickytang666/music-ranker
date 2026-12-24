@@ -19,8 +19,8 @@
 		flex-shrink: 0;
 		display: block;
 	}
-	.art.square { border-radius: 3px; border: 1px solid var(--surface-active); }
-	.art.round  { border-radius: 50%; border: 1px solid var(--surface-active); }
+	.art.square { border-radius: 3px; border: 1px solid var(--cover-edge); }
+	.art.round  { border-radius: 50%; border: 1px solid var(--cover-edge); }
 	.art.placeholder {
 		background: repeating-linear-gradient(135deg, transparent 0 5px, var(--shadow-soft) 5px 6px);
 		border: var(--border);
