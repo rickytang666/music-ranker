@@ -213,6 +213,5 @@
     color: var(--text-muted);
     letter-spacing: 0.5px;
     line-height: 1;
-    opacity: 0.6;
   }
 </style>

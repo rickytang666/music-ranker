@@ -175,7 +175,6 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
-		opacity: 0.6;
 	}
 
 	.elo-col {
@@ -209,7 +208,6 @@
 		color: var(--text-muted);
 		letter-spacing: 0.5px;
 		line-height: 1;
-		opacity: 0.6;
 	}
 
 	@media (min-width: 769px) and (max-width: 1199px) {
