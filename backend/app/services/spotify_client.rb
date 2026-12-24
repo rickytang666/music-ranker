@@ -5,6 +5,10 @@ class SpotifyClient
   # a longer wait would hold the request open, so it goes back to the user instead
   MAX_RETRY_WAIT = 3
 
+  NETWORK_ERRORS = [
+    Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout, EOFError, SocketError, SystemCallError, OpenSSL::SSL::SSLError
+  ].freeze
+
   class RateLimitError < StandardError
     attr_reader :retry_after
 
@@ -146,7 +150,7 @@ class SpotifyClient
     res = build_http(uri).request(req)
     check_response!(res)
     res
-  rescue Net::OpenTimeout, Net::ReadTimeout, SocketError, SystemCallError, OpenSSL::SSL::SSLError => e
+  rescue *NETWORK_ERRORS => e
     raise ServiceUnavailableError, "could not reach spotify: #{e.class}"
   end
 

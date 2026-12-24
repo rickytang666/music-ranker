@@ -25,7 +25,11 @@ RSpec.describe "spotify import" do
       "tracks" => { "items" => tracks, "next" => next_page } }
   end
 
-  before { allow_any_instance_of(SpotifyClient).to receive(:sleep) }
+  before do
+    allow(ENV).to receive(:fetch).and_call_original
+    allow(ENV).to receive(:fetch).with(/\ASPOTIFY_CLIENT/).and_return("test")
+    allow_any_instance_of(SpotifyClient).to receive(:sleep)
+  end
 
   it "reads every page of an artist's albums, at most 10 at a time" do
     all = (1..23).map { |n| { "id" => "a#{n}", "name" => "Album #{n}" } }
@@ -113,9 +117,28 @@ RSpec.describe "spotify import" do
     SpotifyClient.new(user).track("t")
   end
 
-  it "reports a timeout as spotify being unavailable" do
-    stub_spotify { raise Net::ReadTimeout }
+  [Net::ReadTimeout, EOFError].each do |error|
+    it "reports #{error} as spotify being unavailable" do
+      stub_spotify { raise error }
 
-    expect { SpotifyClient.new(user).track("t") }.to raise_error(SpotifyClient::ServiceUnavailableError)
+      expect { SpotifyClient.new(user).track("t") }.to raise_error(SpotifyClient::ServiceUnavailableError)
+    end
+
+    it "reports #{error} while renewing the login as spotify being unavailable" do
+      user.update!(token_expires_at: 1.hour.ago)
+      stub_spotify { raise error }
+
+      expect { SpotifyClient.new(user) }.to raise_error(SpotifyClient::ServiceUnavailableError)
+    end
+  end
+
+  it "blames spotify for a failed login renewal only when spotify is down" do
+    user.update!(token_expires_at: 1.hour.ago)
+
+    stub_spotify { reply(503) }
+    expect { SpotifyClient.new(user) }.to raise_error(SpotifyClient::ServiceUnavailableError)
+
+    stub_spotify { reply(400) }
+    expect { SpotifyClient.new(user) }.to raise_error(RuntimeError, /400/)
   end
 end
