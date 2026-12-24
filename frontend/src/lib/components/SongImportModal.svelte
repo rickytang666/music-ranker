@@ -31,7 +31,7 @@
 		onAdded: () => void;
 	} = $props();
 
-	// the backend ignores ids past this
+	// the backend rejects more than this
 	const ALBUM_BATCH = 20;
 
 	type Mode = 'song' | 'album' | 'artist';

@@ -31,7 +31,11 @@ module Api
       end
 
       def album_tracks
-        render_import importer.import_albums(params.require(:ids).split(",").first(SpotifyImporterService::ALBUM_BATCH))
+        ids = params.require(:ids).split(",")
+        limit = SpotifyImporterService::ALBUM_BATCH
+        return render json: { error: "at most #{limit} albums at a time" }, status: :bad_request if ids.size > limit
+
+        render_import importer.import_albums(ids)
       end
 
       private
