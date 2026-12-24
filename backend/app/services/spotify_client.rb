@@ -100,6 +100,8 @@ class SpotifyClient
     http.use_ssl = true
     http.open_timeout = 5
     http.read_timeout = 10
+    # net/http repeats timed out requests by default, on top of with_retries
+    http.max_retries = 0
     http
   end
 

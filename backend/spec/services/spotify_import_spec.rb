@@ -104,6 +104,15 @@ RSpec.describe "spotify import" do
     expect(requests.size).to eq(1)
   end
 
+  it "turns off the retries built into net/http" do
+    allow_any_instance_of(Net::HTTP).to receive(:request) do |http, _|
+      expect(http.max_retries).to eq(0)
+      reply(200, { id: "t" })
+    end
+
+    SpotifyClient.new(user).track("t")
+  end
+
   it "reports a timeout as spotify being unavailable" do
     stub_spotify { raise Net::ReadTimeout }
 
