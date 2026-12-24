@@ -49,37 +49,40 @@
 </script>
 
 <Modal {title} onClose={onClose} width="420px">
-	<p class="body">{body}</p>
+	<div class="content">
+		<p class="body">{body}</p>
 
-	{#if confirmPhrase !== null}
-		<label class="prompt" for="danger-phrase">
-			type <strong>{confirmPhrase}</strong> to confirm
-		</label>
-		<input
-			id="danger-phrase"
-			class="phrase"
-			bind:this={phraseInput}
-			bind:value={typed}
-			autocomplete="off"
-			autocorrect="off"
-			spellcheck="false"
-			onkeydown={(e) => e.key === 'Enter' && confirm()}
-		/>
-	{/if}
+		{#if confirmPhrase !== null}
+			<label class="prompt" for="danger-phrase">
+				type <strong>{confirmPhrase}</strong> to confirm
+			</label>
+			<input
+				id="danger-phrase"
+				class="phrase"
+				bind:this={phraseInput}
+				bind:value={typed}
+				autocomplete="off"
+				autocorrect="off"
+				spellcheck="false"
+				onkeydown={(e) => e.key === 'Enter' && confirm()}
+			/>
+		{/if}
 
-	{#if failure}
-		<p class="failure" role="alert">{failure}</p>
-	{/if}
+		{#if failure}
+			<p class="failure" role="alert">{failure}</p>
+		{/if}
 
-	<div class="actions">
-		<button class="cancel" onclick={onClose} disabled={busy}>cancel</button>
-		<button class="danger" disabled={!armed || busy} onclick={confirm}>
-			{busy ? 'working…' : confirmLabel}
-		</button>
+		<div class="actions">
+			<button class="cancel" onclick={onClose} disabled={busy}>cancel</button>
+			<button class="danger" disabled={!armed || busy} onclick={confirm}>
+				{busy ? 'working…' : confirmLabel}
+			</button>
+		</div>
 	</div>
 </Modal>
 
 <style>
+	.content { padding: 16px 20px 20px; }
 	.body {
 		font-family: var(--font-serif);
 		font-size: 15px;
