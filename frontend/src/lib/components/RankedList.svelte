@@ -128,7 +128,7 @@
 	.action-btn:hover { color: var(--ink); background: var(--surface-hover); }
 	.action-btn.remove:hover { color: var(--danger); background: var(--danger-soft); }
 
-	.rerank-btn.active { color: var(--warning); background: var(--warning-soft); }
+	.rerank-btn.active { color: var(--ink); background: var(--surface-active); }
 
 	.rank {
 		font-family: var(--font-serif);
@@ -175,7 +175,6 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
-		opacity: 0.6;
 	}
 
 	.elo-col {
@@ -209,7 +208,6 @@
 		color: var(--text-muted);
 		letter-spacing: 0.5px;
 		line-height: 1;
-		opacity: 0.6;
 	}
 
 	@media (min-width: 769px) and (max-width: 1199px) {

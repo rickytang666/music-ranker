@@ -3,6 +3,7 @@
   import { PUBLIC_API_BASE_URL } from "$env/static/public";
   import { api, ApiError, describeError } from "$lib/api";
   import type { RankedSong } from "$lib/types";
+  import AlbumArt from "./AlbumArt.svelte";
   import Modal from "./Modal.svelte";
   import SpotifyLogo from "./SpotifyLogo.svelte";
 
@@ -333,15 +334,7 @@
       {#each preview as song, i (song.id)}
         <li class="preview-row">
           <span class="preview-rank">{i + 1}</span>
-          {#if song.album_art_url}
-            <img
-              class="preview-art"
-              src={song.album_art_url}
-              alt=""
-              width="24"
-              height="24"
-            />
-          {/if}
+          <AlbumArt src={song.album_art_url} alt="" size={24} />
           <span class="preview-title">{song.title}</span>
           <span class="preview-artist">{song.artist_name}</span>
         </li>
@@ -528,12 +521,6 @@
     flex-shrink: 0;
   }
 
-  .preview-art {
-    border-radius: 2px;
-    flex-shrink: 0;
-    object-fit: cover;
-  }
-
   .preview-title {
     font-family: var(--font-serif);
     font-size: 13px;
@@ -571,8 +558,8 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    background: var(--spotify-bright);
-    color: var(--ink);
+    background: var(--spotify-brand);
+    color: var(--spotify-brand-text);
     font-family: var(--font-ui);
     font-size: 14px;
     font-weight: 600;

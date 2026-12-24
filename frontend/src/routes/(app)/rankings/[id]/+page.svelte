@@ -372,15 +372,17 @@
       <p class="ranking-name">{ranking.name}</p>
       {#if nextRerank}
         <p class="rerank-note">
-          <span class="rerank-title">{rerankSongId === nextRerank.song.id ? "re-ranking" : "next: re-rank"} {nextRerank.song.title}</span>
+          <span>{rerankSongId === nextRerank.song.id ? "Re-ranking" : "Next: re-rank"}</span>
+          <span class="rerank-title">{nextRerank.song.title}</span>
           <span>{nextRerank.picksLeft} {nextRerank.picksLeft === 1 ? "pick" : "picks"} left</span>
         </p>
       {/if}
       {#if finishedRerank}
         <div class="rerank-note">
-          <span class="rerank-title">re-ranked {finishedRerank.title}</span>
-          <button onclick={() => rerankStore.keepGoing(rankingId)}>keep going</button>
-          <button onclick={() => rerankStore.dismissFinished(rankingId)}>done</button>
+          <span>Re-ranked</span>
+          <span class="rerank-title">{finishedRerank.title}</span>
+          <button onclick={() => rerankStore.keepGoing(rankingId)}>Keep going</button>
+          <button onclick={() => rerankStore.dismissFinished(rankingId)}>Done</button>
         </div>
       {/if}
     </div>
@@ -718,25 +720,21 @@
 
   .rerank-note {
     display: flex;
-    align-items: center;
-    gap: 10px;
+    align-items: baseline;
+    gap: 8px;
     max-width: 100%;
-    box-sizing: border-box;
     font-family: var(--font-ui);
-    font-size: 9.5px;
-    letter-spacing: 0.8px;
-    text-transform: uppercase;
-    color: var(--warning);
-    background: var(--warning-soft);
-    border: 1px solid var(--warning-edge);
-    border-radius: 20px;
-    padding: 3px 10px;
+    font-size: 12px;
+    color: var(--text-muted);
   }
   .rerank-title {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     max-width: 260px;
+    font-family: var(--font-serif);
+    font-size: 15px;
+    color: var(--ink);
   }
   .rerank-note > :not(.rerank-title) {
     flex-shrink: 0;
@@ -746,10 +744,9 @@
     border: none;
     padding: 4px 2px;
     font: inherit;
-    letter-spacing: inherit;
-    text-transform: inherit;
-    color: inherit;
+    color: var(--ink);
     text-decoration: underline;
+    text-underline-offset: 3px;
     cursor: pointer;
   }
 

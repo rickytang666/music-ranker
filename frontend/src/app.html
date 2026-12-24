@@ -11,26 +11,43 @@
 			href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600&family=Noto+Serif+SC:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap"
 			rel="stylesheet"
 		/>
+		<script>
+			// runs before first paint, or dark mode flashes light on every load
+			(() => {
+				let saved = null;
+				try { saved = localStorage.getItem('theme'); } catch { /* storage blocked */ }
+				const system = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+				document.documentElement.dataset.theme = saved === 'light' || saved === 'dark' ? saved : system;
+			})();
+		</script>
 		<style>
 			:root {
+				color-scheme: light;
+
 				/* base surfaces and text */
 				--ink: #1a1a1a;
 				--paper: #fafaf7;
 				--ink-pressed: #333333;
-				--text-muted: #737373;
-				--on-dark-soft: rgba(255, 255, 255, 0.45);
-				--on-dark-strong: rgba(255, 255, 255, 0.9);
-				--on-dark-hover: rgba(255, 255, 255, 0.14);
+				--text-muted: #696969;
 
-				/* semantic colour, paired: default reads on paper, -bright reads on the dark row */
-				--accent: #ce431b;
+				/* for anything sitting on an ink fill, which is dark in light mode and light in dark mode */
+				--on-ink-soft: rgba(255, 255, 255, 0.45);
+				--on-ink-strong: rgba(255, 255, 255, 0.9);
+				--on-ink-hover: rgba(255, 255, 255, 0.14);
+				--on-ink-danger: #dc6f63;
+				--on-ink-spotify: #1db954;
+
+				/* semantic colour, reads on paper */
+				--accent: #c03c16;
 				--danger: #c0392b;
-				--danger-bright: #dc6f63;
 				--danger-deep: #a63125;
 				--success: #2f815a;
-				--warning: #a06707;
+				--warning: #8f5b05;
 				--spotify: #15853c;
-				--spotify-bright: #1db954;
+
+				/* spotify's own button colours, the same in both themes */
+				--spotify-brand: #1db954;
+				--spotify-brand-text: #1a1a1a;
 
 				/* tinted fills */
 				--danger-soft: rgba(192, 57, 43, 0.07);
@@ -48,6 +65,8 @@
 				--scrim: rgba(26, 26, 26, 0.45);
 				--scrim-heavy: rgba(26, 26, 26, 0.5);
 				--border: 1.5px solid var(--ink);
+				/* opaque, so a near-black or near-white cover never blends into the page */
+				--cover-edge: #8a8a86;
 
 				/* elevation, kept separate from surfaces: shadow is not a background */
 				--shadow-soft: rgba(0, 0, 0, 0.06);
@@ -58,6 +77,47 @@
 				--font-serif: 'Source Serif 4', 'Noto Serif SC', serif;
 				--font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 				--font-mono: 'JetBrains Mono', ui-monospace, monospace;
+			}
+			:root[data-theme='dark'] {
+				color-scheme: dark;
+
+				--ink: #ecebe6;
+				--paper: #171716;
+				--ink-pressed: #cfcec8;
+				--text-muted: #a09f99;
+
+				--on-ink-soft: rgba(0, 0, 0, 0.5);
+				--on-ink-strong: rgba(0, 0, 0, 0.9);
+				--on-ink-hover: rgba(0, 0, 0, 0.1);
+				--on-ink-danger: #b5342a;
+				--on-ink-spotify: #15853c;
+
+				--accent: #f0754f;
+				--danger: #e8796e;
+				--danger-deep: #f09a91;
+				--success: #5fbf90;
+				--warning: #dba645;
+				--spotify: #1db954;
+
+				--danger-soft: rgba(232, 121, 110, 0.12);
+				--danger-softer: rgba(232, 121, 110, 0.1);
+				--danger-edge: rgba(232, 121, 110, 0.35);
+				--warning-soft: rgba(219, 166, 69, 0.12);
+				--warning-edge: rgba(219, 166, 69, 0.35);
+
+				--wash: rgba(236, 235, 230, 0.05);
+				--surface-hover: rgba(236, 235, 230, 0.08);
+				--surface-active: rgba(236, 235, 230, 0.16);
+				--line-soft: rgba(236, 235, 230, 0.18);
+				--line-strong: rgba(236, 235, 230, 0.35);
+				--scrim: rgba(0, 0, 0, 0.6);
+				--scrim-heavy: rgba(0, 0, 0, 0.65);
+				--cover-edge: #7d7c77;
+
+				/* a black shadow is invisible on a dark page */
+				--shadow-soft: rgba(255, 255, 255, 0.08);
+				--shadow: rgba(255, 255, 255, 0.12);
+				--shadow-strong: rgba(0, 0, 0, 0.5);
 			}
 			*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 			html, body { height: 100%; background: var(--paper); color: var(--ink); }
