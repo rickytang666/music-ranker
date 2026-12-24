@@ -31,6 +31,9 @@
 		onAdded: () => void;
 	} = $props();
 
+	// the backend ignores ids past this
+	const ALBUM_BATCH = 20;
+
 	type Mode = 'song' | 'album' | 'artist';
 	type Phase = 'idle' | 'searching' | 'results' | 'loading' | 'discography' | 'tracks' | 'no-results' | 'error';
 
@@ -167,14 +170,13 @@
 		loadingMsg = `loading ${selectedItems.size} album${selectedItems.size > 1 ? 's' : ''}…`;
 		phase = 'loading';
 		try {
-			const batches = await Promise.all(
-				albumResults
-					.filter((a) => selectedItems.has(a.id))
-					.map((album) => {
-						const p = new URLSearchParams({ name: album.name, art: album.image_url ?? '', release_date: album.release_date ?? '' });
-						return api.get<BaseSong[]>(`/api/v1/spotify/albums/${album.id}/tracks?${p}`);
-					})
-			);
+			const ids = albumResults.filter((a) => selectedItems.has(a.id)).map((a) => a.id);
+			const batches: BaseSong[][] = [];
+			// one batch at a time, a burst of requests is what gets us rate limited
+			for (let i = 0; i < ids.length; i += ALBUM_BATCH) {
+				const batch = ids.slice(i, i + ALBUM_BATCH).join(',');
+				batches.push(await api.get<BaseSong[]>(`/api/v1/spotify/albums/tracks?ids=${batch}`));
+			}
 			// eslint-disable-next-line svelte/prefer-svelte-reactivity
 		const seen = new Set<number>();
 			tracks = batches.flat().filter((t) => {

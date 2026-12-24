@@ -32,12 +32,7 @@ module Api
       end
 
       def album_tracks
-        album = {
-          "name"         => params[:name],
-          "images"       => params[:art].present? ? [{ "url" => params[:art] }] : [],
-          "release_date" => params[:release_date]
-        }
-        songs = importer.import_album_tracks(params[:id], album: album)
+        songs = importer.import_albums(params.require(:ids).split(",").first(SpotifyImporterService::ALBUM_BATCH))
         render json: songs.map { |s| s.as_json(only: Song::JSON_FIELDS) }
       end
 

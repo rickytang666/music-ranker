@@ -1,4 +1,6 @@
 class SpotifyImporterService
+  ALBUM_BATCH = 20
+
   def initialize(user)
     @client = SpotifyClient.new(user)
   end
@@ -30,8 +32,7 @@ class SpotifyImporterService
   end
 
   def artist_albums(artist_id)
-    data = @client.artist_albums(artist_id)
-    data["items"].map do |a|
+    fetch_all_albums(artist_id).map do |a|
       {
         id: a["id"],
         name: a["name"],
@@ -43,24 +44,18 @@ class SpotifyImporterService
   end
 
   def import_artist_tracks(artist_id)
-    albums = fetch_all_albums(artist_id)
-    tracks = fetch_tracks_for_albums(albums)
-    upsert_songs(tracks)
+    import_albums(fetch_all_albums(artist_id).map { |a| a["id"] })
   end
 
-  def import_album_tracks(album_id, album: nil)
-    tracks = paginate_spotify { |offset| @client.album_tracks(album_id, offset: offset) }
-    upsert_songs(tracks.map { |t| serialize_track(t, album: album) })
-  rescue RuntimeError => e
-    Rails.logger.warn "album import failed #{album_id}: #{e.message}"
-    []
+  def import_albums(album_ids)
+    albums = album_ids.uniq.each_slice(ALBUM_BATCH).flat_map { |ids| @client.albums(ids)["albums"].compact }
+    upsert_songs(albums.flat_map { |album| all_tracks(album).map { |t| serialize_track(t, album: album) } })
   end
 
   private
 
-  def paginate_spotify(&fetch)
-    items  = []
-    offset = 0
+  def paginate_spotify(offset = 0, &fetch)
+    items = []
     loop do
       data    = fetch.call(offset)
       fetched = data["items"]
@@ -72,30 +67,23 @@ class SpotifyImporterService
   end
 
   def fetch_all_albums(artist_id)
-    paginate_spotify { |offset| @client.artist_albums(artist_id, offset: offset, limit: 50) }
+    paginate_spotify { |offset| @client.artist_albums(artist_id, offset: offset) }
   end
 
-  def fetch_tracks_for_albums(albums)
-    albums.flat_map do |album|
-      tracks = paginate_spotify { |offset| @client.album_tracks(album["id"], offset: offset) }
-      tracks.map { |t| serialize_track(t, album: album) }
-    rescue RuntimeError => e
-      Rails.logger.warn "skipping album #{album["id"]}: #{e.message}"
-      []
-    end
+  def all_tracks(album)
+    first = album["tracks"]
+    return first["items"] if first["next"].nil?
+
+    first["items"] + paginate_spotify(first["items"].length) { |offset| @client.album_tracks(album["id"], offset: offset) }
   end
 
+  # bulk, since a full discography is hundreds of rows
   def upsert_songs(tracks)
-    tracks.map do |t|
-      Song.find_or_create_by!(spotify_track_id: t[:spotify_track_id]) do |s|
-        s.title = t[:title]
-        s.artist_name = t[:artist_name]
-        s.album_name = t[:album_name]
-        s.album_art_url = t[:album_art_url]
-        s.release_date = t[:release_date]
-        s.spotify_album_id = t[:spotify_album_id]
-      end
-    end
+    return [] if tracks.empty?
+
+    Song.insert_all(tracks.uniq { |t| t[:spotify_track_id] }, unique_by: :spotify_track_id)
+    ids = tracks.map { |t| t[:spotify_track_id] }.uniq
+    Song.where(spotify_track_id: ids).index_by(&:spotify_track_id).values_at(*ids)
   end
 
   def serialize_track(track, album: nil)
