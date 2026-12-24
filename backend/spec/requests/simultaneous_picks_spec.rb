@@ -108,6 +108,18 @@ RSpec.describe "saving picks", type: :request do
       expect(Ranking.exists?(ranking.id)).to be(false)
     end
 
+    it "returns not found when songs are added while the ranking is being deleted" do
+      songs[2].destroy
+      deleting = Queue.new
+
+      _, status = at_once(
+        ->(_) { ranking.with_lock { deleting << true; sleep 0.3; ranking.destroy } },
+        ->(s) { deleting.pop(timeout: 5); request(s, "songs", { song_ids: [ songs[2].song_id ] }) }
+      )
+
+      expect(status).to eq(404)
+    end
+
     it "leaves no matchup behind when one of its songs is removed" do
       expect(delete_during_pick("/api/v1/rankings/#{ranking.id}/songs/#{songs[1].song_id}")).to eq([ 201, 204 ])
       expect(ranking.matchups.count).to eq(0)

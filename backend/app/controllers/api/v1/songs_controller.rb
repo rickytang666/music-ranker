@@ -15,8 +15,9 @@ module Api
         song_ids = params.require(:song_ids)
         songs = Song.where(id: song_ids)
 
-        added = songs.map do |song|
-          RankingSong.find_or_create_by(ranking: @ranking, song: song)
+        # same lock as deleting the ranking, so songs added during a delete get a 404
+        added = @ranking.with_lock do
+          songs.map { |song| RankingSong.find_or_create_by(ranking: @ranking, song: song) }
         end
 
         render json: { added: added.count }, status: :created
