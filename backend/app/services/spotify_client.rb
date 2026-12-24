@@ -84,7 +84,6 @@ class SpotifyClient
     RateLimitError.new("spotify rate limit, try again in #{wait_text(seconds)}", retry_after: retry_after)
   end
 
-  # a used-up quota can mean most of a day
   def wait_text(seconds)
     return "a moment" if seconds.nil?
     return "#{seconds}s" if seconds < 120
