@@ -67,5 +67,5 @@ GET    /api/v1/spotify/search/albums
 GET    /api/v1/spotify/search/tracks
 GET    /api/v1/spotify/artists/:id/albums
 GET    /api/v1/spotify/artists/:id/tracks
-GET    /api/v1/spotify/albums/:id/tracks
+GET    /api/v1/spotify/albums/tracks?ids=
 ```
