@@ -31,6 +31,9 @@
 		onAdded: () => void;
 	} = $props();
 
+	// the backend rejects more than this
+	const ALBUM_BATCH = 20;
+
 	type Mode = 'song' | 'album' | 'artist';
 	type Phase = 'idle' | 'searching' | 'results' | 'loading' | 'discography' | 'tracks' | 'no-results' | 'error';
 
@@ -62,6 +65,7 @@
 	let selectedItems = $state(new Set<string>());
 
 	let tracks = $state<BaseSong[]>([]);
+	let missingAlbums = $state(0);
 	let selectedTracks = $state(new Set<number>());
 
 	let searchTimer: ReturnType<typeof setTimeout>;
@@ -167,17 +171,17 @@
 		loadingMsg = `loading ${selectedItems.size} album${selectedItems.size > 1 ? 's' : ''}…`;
 		phase = 'loading';
 		try {
-			const batches = await Promise.all(
-				albumResults
-					.filter((a) => selectedItems.has(a.id))
-					.map((album) => {
-						const p = new URLSearchParams({ name: album.name, art: album.image_url ?? '', release_date: album.release_date ?? '' });
-						return api.get<BaseSong[]>(`/api/v1/spotify/albums/${album.id}/tracks?${p}`);
-					})
-			);
+			const ids = albumResults.filter((a) => selectedItems.has(a.id)).map((a) => a.id);
+			const batches: { songs: BaseSong[]; missing_albums: number }[] = [];
+			// one batch at a time, a burst of requests is what gets us rate limited
+			for (let i = 0; i < ids.length; i += ALBUM_BATCH) {
+				const batch = ids.slice(i, i + ALBUM_BATCH).join(',');
+				batches.push(await api.get<(typeof batches)[number]>(`/api/v1/spotify/albums/tracks?ids=${batch}`));
+			}
 			// eslint-disable-next-line svelte/prefer-svelte-reactivity
 		const seen = new Set<number>();
-			tracks = batches.flat().filter((t) => {
+			missingAlbums = batches.reduce((sum, b) => sum + b.missing_albums, 0);
+			tracks = batches.flatMap((b) => b.songs).filter((t) => {
 				if (seen.has(t.id)) return false;
 				seen.add(t.id);
 				return true;
@@ -328,6 +332,9 @@
 						{selectedTracks.size === tracks.length ? 'deselect all' : 'select all'}
 					</button>
 				</div>
+				{#if missingAlbums}
+					<p class="notice">{missingAlbums} album{missingAlbums > 1 ? 's' : ''} couldn't be loaded</p>
+				{/if}
 				<ul class="item-list">
 					{#each tracks as track (track.id)}
 						<li>
@@ -427,6 +434,13 @@
 		padding: 40px 20px;
 		letter-spacing: 0.3px;
 	}
+	.notice {
+		font-family: var(--font-ui);
+		font-size: 11px;
+		color: var(--accent);
+		padding: 8px 16px;
+	}
+
 	.hint.error { color: var(--accent); }
 	/* the button is inline-block; without a centring parent it sat flush left
 	   while the message above it was centred */

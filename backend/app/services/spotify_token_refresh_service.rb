@@ -22,6 +22,8 @@ class SpotifyTokenRefreshService
     uri = URI(SPOTIFY_TOKEN_URL)
     http = Net::HTTP.new(uri.host, uri.port)
     http.use_ssl = true
+    http.open_timeout = 5
+    http.read_timeout = 10
 
     req = Net::HTTP::Post.new(uri)
     req["Authorization"] = "Basic #{encoded_credentials}"
@@ -32,10 +34,13 @@ class SpotifyTokenRefreshService
     unless res.is_a?(Net::HTTPSuccess)
       # otherwise this surfaces as a generic sync failure blamed on the ranking
       Rails.logger.error "spotify token refresh failed: user #{@user.id} got #{res.code}"
-      raise "spotify token refresh failed: #{res.code}"
+      message = "spotify token refresh failed: #{res.code}"
+      raise res.is_a?(Net::HTTPServerError) ? SpotifyClient::ServiceUnavailableError.new(message) : message
     end
 
     JSON.parse(res.body)
+  rescue *SpotifyClient::NETWORK_ERRORS => e
+    raise SpotifyClient::ServiceUnavailableError, "could not reach spotify: #{e.class}"
   end
 
   def update_user_tokens(data)
