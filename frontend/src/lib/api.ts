@@ -44,7 +44,11 @@ export function describeError(
 	if (e.status === 404) {
 		return { message: `${subject} has nothing matching that.`, retryable: false };
 	}
-	if (e.status >= 500) {
+	// a plain 500 is our own bug, blaming spotify for it hides the cause
+	if (e.status === 500) {
+		return { message: 'something went wrong on our side. try again in a moment.', retryable: true };
+	}
+	if (e.status > 500) {
 		return { message: `${subject} is temporarily unavailable. try again in a moment.`, retryable: true };
 	}
 	return { message: fromServer ?? 'that request failed.', retryable: true };
