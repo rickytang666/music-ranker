@@ -13,12 +13,11 @@ function apply() {
 		choice === 'system' ? (systemTheme().matches ? 'dark' : 'light') : choice;
 }
 
-// app.html already set the theme before first paint; this keeps it in step afterwards
 function init() {
 	try {
 		const saved = localStorage.getItem(STORAGE_KEY);
 		if (saved === 'light' || saved === 'dark') choice = saved;
-	} catch { /* storage blocked, stay on system */ }
+	} catch { /* storage blocked */ }
 	apply();
 	systemTheme().addEventListener('change', apply);
 }
@@ -28,7 +27,7 @@ function set(next: ThemeChoice) {
 	apply();
 	try {
 		localStorage.setItem(STORAGE_KEY, next);
-	} catch { /* storage blocked, the choice lasts until reload */ }
+	} catch { /* storage blocked */ }
 }
 
 export const theme = {
