@@ -1,32 +1,53 @@
 <script lang="ts">
-	import { IconCheck } from '@tabler/icons-svelte';
+	import { IconCheck, IconExternalLink } from '@tabler/icons-svelte';
 	import AlbumArt from './AlbumArt.svelte';
 
-	let { imageUrl, imageShape = 'square', name, sub, variant = 'check', selected = false, onSelect }: {
+	let { imageUrl, imageShape = 'square', name, sub, track, variant = 'check', selected = false, onSelect }: {
 		imageUrl?: string | null;
 		imageShape?: 'square' | 'round';
 		name: string;
 		sub?: string;
+		track?: { spotify_track_id: string; duration_ms: number };
 		variant?: 'check' | 'navigate';
 		selected?: boolean;
 		onSelect: () => void;
 	} = $props();
+
+	function formatLength(ms: number) {
+		const seconds = Math.floor(ms / 1000);
+		return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+	}
 </script>
 
-<button class="item-row" class:selected={variant === 'check' && selected} onclick={onSelect}>
-	{#if imageUrl !== undefined}
-		<AlbumArt src={imageUrl} alt={name} size={38} shape={imageShape} />
+<div class="item">
+	<button class="item-row" class:selected={variant === 'check' && selected} onclick={onSelect}>
+		{#if imageUrl !== undefined}
+			<AlbumArt src={imageUrl} alt={name} size={38} shape={imageShape} />
+		{/if}
+		<div class="item-info">
+			<span class="item-name">{name}</span>
+			{#if sub}<span class="item-sub">{sub}</span>{/if}
+		</div>
+		{#if track}<span class="item-length">{formatLength(track.duration_ms)}</span>{/if}
+		{#if variant === 'check'}
+			<div class="check" class:visible={selected}><IconCheck size={12} /></div>
+		{:else}
+			<span class="item-nav">→</span>
+		{/if}
+	</button>
+	<!-- a link can't sit inside a button -->
+	{#if track}
+		<a
+			class="item-link"
+			href="https://open.spotify.com/track/{track.spotify_track_id}"
+			target="_blank"
+			rel="noopener noreferrer"
+			aria-label="open {name} in spotify"
+		>
+			<IconExternalLink size={14} />
+		</a>
 	{/if}
-	<div class="item-info">
-		<span class="item-name">{name}</span>
-		{#if sub}<span class="item-sub">{sub}</span>{/if}
-	</div>
-	{#if variant === 'check'}
-		<div class="check" class:visible={selected}><IconCheck size={12} /></div>
-	{:else}
-		<span class="item-nav">→</span>
-	{/if}
-</button>
+</div>
 
 <style>
 	.item-row {
@@ -70,6 +91,30 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
+
+	.item-length {
+		font-family: var(--font-ui);
+		font-size: 11px;
+		font-variant-numeric: tabular-nums;
+		color: var(--text-muted);
+		flex-shrink: 0;
+		/* room for the link */
+		margin-right: 28px;
+	}
+
+	.item { position: relative; }
+	.item-link {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		right: 36px;
+		width: 36px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		color: var(--text-muted);
+	}
+	.item-link:hover { color: var(--ink); }
 
 	.item-nav {
 		font-family: var(--font-ui);
