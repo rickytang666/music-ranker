@@ -68,8 +68,16 @@ RSpec.describe "spotify import" do
 
     expect(songs.map(&:spotify_track_id)).to eq((1..51).map { |n| "long#{n}" } + (2..21).map { |n| "t-a#{n}" })
     expect(songs.find { |s| s.spotify_track_id == "t-a2" }.title).to eq("Already here")
-    expect(songs.first).to have_attributes(album_name: "Album a1", album_art_url: "art", spotify_album_id: "a1")
+    expect(songs.first).to have_attributes(album_name: "Album a1", album_art_url: "art", spotify_album_id: "a1", duration_ms: 200_000)
     expect(requests.size).to eq(3)
+  end
+
+  it "gives searched songs their length" do
+    stub_spotify { reply(200, { tracks: { items: [track("t1")] } }) }
+
+    songs = SpotifyImporterService.new(user).search_tracks("song")
+
+    expect(songs.map { |s| [s.spotify_track_id, s.duration_ms] }).to eq([["t1", 200_000]])
   end
 
   it "counts albums spotify could not load" do

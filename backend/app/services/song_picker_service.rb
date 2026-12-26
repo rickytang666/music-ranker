@@ -34,7 +34,7 @@ class SongPickerService
     @albums.map do |album|
       tracks = album[:tracks].map do |track|
         reason = unwanted(track, album) || ("repeat" unless originals.include?(track[:id]))
-        track.slice(:id, :title, :artist_name).merge(skip_reason: reason)
+        track.slice(:id, :title, :artist_name, :duration_ms).merge(skip_reason: reason)
       end
       album.slice(:id, :name, :image_url).merge(tracks: tracks)
     end

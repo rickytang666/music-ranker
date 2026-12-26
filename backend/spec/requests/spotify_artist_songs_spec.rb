@@ -28,13 +28,15 @@ RSpec.describe "spotify artist songs", type: :request do
   end
 
   it "groups the songs by album, with a reason on the ones left out" do
+    create(:song, id: 1, spotify_track_id: "s1")
+    create(:song, id: 2, spotify_track_id: "s2")
     expect(load_artist).to eq(
       "missing_albums" => 0,
       "albums" => [{
         "id" => "a1", "name" => "Album", "image_url" => "art",
         "tracks" => [
-          { "id" => 1, "title" => "Song", "artist_name" => "Artist", "skip_reason" => nil },
-          { "id" => 2, "title" => "Song - Live", "artist_name" => "Artist", "skip_reason" => "live" }
+          { "id" => 1, "spotify_track_id" => "s1", "duration_ms" => 200_000, "title" => "Song", "artist_name" => "Artist", "skip_reason" => nil },
+          { "id" => 2, "spotify_track_id" => "s2", "duration_ms" => 200_000, "title" => "Song - Live", "artist_name" => "Artist", "skip_reason" => "live" }
         ]
       }]
     )
