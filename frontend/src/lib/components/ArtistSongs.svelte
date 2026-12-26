@@ -3,6 +3,8 @@
 		id: number;
 		title: string;
 		artist_name: string;
+		duration_ms: number;
+		spotify_track_id: string;
 		skip_reason: string | null;
 	}
 
@@ -62,6 +64,7 @@
 					<ImportItem
 						name={track.title}
 						sub={track.skip_reason ?? undefined}
+						{track}
 						selected={selected.has(track.id)}
 						onSelect={() => setSelected([track.id], !selected.has(track.id))}
 					/>

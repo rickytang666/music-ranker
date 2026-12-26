@@ -27,8 +27,7 @@ class SpotifyImporterService
 
   def search_tracks(query)
     data = @client.search(query, type: "track", limit: 10)
-    tracks = data.dig("tracks", "items").map { |t| serialize_track(t) }
-    upsert_songs(tracks)
+    import_songs(data.dig("tracks", "items"))
   end
 
   def artist_catalog(artist_id)
@@ -51,7 +50,7 @@ class SpotifyImporterService
 
   def import_albums(album_ids)
     albums, missing = fetch_albums(album_ids)
-    songs = upsert_songs(albums.flat_map { |album| all_tracks(album).map { |t| serialize_track(t, album: album) } })
+    songs = import_songs(albums.flat_map { |album| all_tracks(album).map { |t| t.merge("album" => album) } })
     { songs: songs, missing_albums: missing }
   end
 
@@ -94,6 +93,11 @@ class SpotifyImporterService
     return first["items"] if first["next"].nil?
 
     first["items"] + paginate_spotify(first["items"].length) { |offset| @client.album_tracks(album["id"], offset: offset) }
+  end
+
+  def import_songs(tracks)
+    lengths = tracks.to_h { |t| [t["id"], t["duration_ms"]] }
+    upsert_songs(tracks.map { |t| serialize_track(t) }).each { |song| song.duration_ms = lengths[song.spotify_track_id] }
   end
 
   # bulk, since a full discography is hundreds of rows

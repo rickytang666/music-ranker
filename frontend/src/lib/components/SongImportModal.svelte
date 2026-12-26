@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { IconSearch, IconLoader2 } from '@tabler/icons-svelte';
 	import { api, describeError } from '$lib/api';
-	import type { BaseSong } from '$lib/types';
+	import type { ImportSong } from '$lib/types';
 	import ArtistSongs, { type ArtistAlbum } from './ArtistSongs.svelte';
 	import ImportItem from './ImportItem.svelte';
 	import Modal from './Modal.svelte';
@@ -60,12 +60,12 @@
 	let loadingMsg = $state('loading…');
 	let saving = $state(false);
 
-	let songResults = $state<BaseSong[]>([]);
+	let songResults = $state<ImportSong[]>([]);
 	let albumResults = $state<AlbumResult[]>([]);
 	let artistResults = $state<ArtistResult[]>([]);
 	let selectedItems = $state(new Set<string>());
 
-	let tracks = $state<BaseSong[]>([]);
+	let tracks = $state<ImportSong[]>([]);
 	let missingAlbums = $state(0);
 	let artistAlbums = $state<ArtistAlbum[]>([]);
 	let artistRequest = 0;
@@ -114,7 +114,7 @@
 		selectedTracks = new Set();
 		try {
 			if (mode === 'song') {
-				const r = await api.get<BaseSong[]>(`/api/v1/spotify/search/tracks?q=${encodeURIComponent(q)}`);
+				const r = await api.get<ImportSong[]>(`/api/v1/spotify/search/tracks?q=${encodeURIComponent(q)}`);
 				songResults = r;
 				phase = r.length ? 'results' : 'no-results';
 			} else if (mode === 'album') {
@@ -180,7 +180,7 @@
 		phase = 'loading';
 		try {
 			const ids = albumResults.filter((a) => selectedItems.has(a.id)).map((a) => a.id);
-			const batches: { songs: BaseSong[]; missing_albums: number }[] = [];
+			const batches: { songs: ImportSong[]; missing_albums: number }[] = [];
 			// one batch at a time, a burst of requests is what gets us rate limited
 			for (let i = 0; i < ids.length; i += ALBUM_BATCH) {
 				const batch = ids.slice(i, i + ALBUM_BATCH).join(',');
@@ -273,6 +273,7 @@
 								imageUrl={track.album_art_url}
 								name={track.title}
 								sub={track.artist_name + (track.album_name ? ` · ${track.album_name}` : '')}
+								{track}
 								selected={selectedTracks.has(track.id)}
 								onSelect={() => toggleTrack(track.id)}
 							/>
@@ -335,6 +336,7 @@
 								imageUrl={track.album_art_url}
 								name={track.title}
 								sub={track.artist_name + (track.album_name ? ` · ${track.album_name}` : '')}
+								{track}
 								selected={selectedTracks.has(track.id)}
 								onSelect={() => toggleTrack(track.id)}
 							/>
